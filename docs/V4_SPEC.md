@@ -144,7 +144,16 @@ Window: **filings made from 2023-01-01 through the day before the as-of date**.
 | **Investigate** | A multi-part question + as-of | A combined answer, with the plan, each sub-answer and its claims shown | Minutes to tens of minutes |
 | **Report** | Ticker + as-of | A 10-section draft note, a model-change workbook (`.xlsx`) and an evidence and exception log | Target: under 30 min per company |
 
-Ask and Research both answer questions. Ask retrieves what was reported; Research computes something new (an estimate, scenario or valuation) by running the model. Investigate answers a question too broad for one run: it plans sub-questions, runs each as Ask or Research, and combines their verified answers (§2.4).
+Ask and Research both answer questions. Ask retrieves what was reported; Research computes something new (an estimate, scenario or valuation) by running the model. The boundary:
+
+| The question needs | Mode | Behaviour in Ask |
+| --- | --- | --- |
+| Reported figures, KPIs, guidance, filing text, cross-check data | Ask | Answer with citations |
+| A figure already in a saved report ("our 2027E EBITDA", "our price target") | Ask | Quote it with the report version, date and draft status |
+| A new forecast, scenario, valuation, peer ranking or variance ("what will…", "which will grow fastest…") | Research | Decline to forecast and point to Research mode; company guidance may be given as a reported fact |
+| Personal investment advice ("should I buy…") | Neither | Refuse, and offer factual information instead; do not redirect |
+
+Investigate answers a question too broad for one run: it plans sub-questions, runs each as Ask or Research, and combines their verified answers (§2.4).
 
 **Follow-ups.** In the web app's chat, Ask, Research and Investigate answer a follow-up in the context of the earlier turns ("And delivery?", "Now the bear case."): the company, metric, period and earlier conclusions carry over. A question that stands alone is answered as if it were the first. Report mode takes no follow-ups.
 
