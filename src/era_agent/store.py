@@ -180,6 +180,13 @@ CHILD_MIGRATIONS = (
     "ALTER TABLE children ADD COLUMN fiscal_period TEXT NOT NULL DEFAULT 'FY'",
     "ALTER TABLE children ADD COLUMN filed TEXT",
 )
+REPO_ROOT = Path(__file__).resolve().parents[2]
+REPORTS_DIR = "output/reports/"
+
+REPORT_PATH_BACKFILL = (
+    f"UPDATE model_versions SET path = substr(path, instr(path, '{REPORTS_DIR}')) "
+    f"WHERE path LIKE '/%' AND instr(path, '{REPORTS_DIR}') > 0"
+)
 BACKFILL = (
     "UPDATE chunks SET filed = (SELECT f.filing_date FROM sections s JOIN filings f "
     "USING (accession_no) WHERE s.id = chunks.section_id) WHERE filed IS NULL",
@@ -190,6 +197,11 @@ CHILD_BACKFILL = (
     "WHERE filed IS NULL",
     "CREATE INDEX IF NOT EXISTS children_asof ON children (ticker, filed, form, fiscal_year, item)",
 )
+
+
+def _repo_relative(path: str) -> str:
+    resolved = Path(path).resolve()
+    return str(resolved.relative_to(REPO_ROOT)) if resolved.is_relative_to(REPO_ROOT) else path
 
 
 @dataclass
@@ -264,8 +276,14 @@ class Store:
         self._lock = threading.RLock()
         self.db.executescript(SCHEMA)
         self._migrate(MIGRATIONS, BACKFILL)
+        if self._has_table("model_versions"):
+            self._migrate((), (REPORT_PATH_BACKFILL,))
         if self.has_children():
             self._migrate(CHILD_MIGRATIONS, CHILD_BACKFILL)
+
+    def _has_table(self, name: str) -> bool:
+        return self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                               (name,)).fetchone() is not None
 
     def _migrate(self, statements: tuple[str, ...], backfill: tuple[str, ...]) -> None:
         with self.db:
@@ -448,7 +466,8 @@ class Store:
                                 (ticker,)).fetchone()[0] + 1
             version = f"{ticker}:v{n}"
             self.db.execute("INSERT INTO model_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
-                            (version, ticker, as_of, parent_id, inputs_hash, status, path))
+                            (version, ticker, as_of, parent_id, inputs_hash, status,
+                             _repo_relative(path)))
             return version
 
     def add_insider_tx(self, ticker: str, rows: list[tuple]) -> int:
@@ -475,7 +494,7 @@ class Store:
         visible, params = self.asof.sql("v", "as_of")
         rows = self._query(f"SELECT * FROM model_versions v WHERE v.ticker = ? AND {visible} "
                            "ORDER BY v.as_of, v.id", [ticker.upper(), *params])
-        return [dict(r) for r in rows]
+        return [dict(r) | {"path": str(REPO_ROOT / r["path"])} for r in rows]
 
     def set_version_status(self, version: str, status: str) -> None:
         with self._lock, self.db:

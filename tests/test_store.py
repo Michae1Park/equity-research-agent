@@ -104,3 +104,18 @@ def test_search_filters_by_period_and_form(tmp_path):
     assert period_parts("fy2025") == (2025, "FY")
     with pytest.raises(ValueError):
         period_parts("Q2 2026")
+
+
+def test_report_paths_survive_a_moved_repo(tmp_path):
+    from era_agent.store import REPO_ROOT
+
+    store = Store(tmp_path / "db.sqlite")
+    store.enable_facts()
+    reports = REPO_ROOT / "output/reports/UBER"
+    store.add_model_version("UBER", "2026-08-06", None, "h", str(reports / "2026-08-06"))
+    store.db.execute("INSERT INTO model_versions VALUES ('UBER:v2', 'UBER', '2026-08-07', NULL, "
+                     "'h', 'draft', '/old/checkout/output/reports/UBER/2026-08-07')")
+    store.db.commit()
+    reopened = Store(tmp_path / "db.sqlite")
+    paths = [r["path"] for r in reopened.model_versions("UBER")]
+    assert paths == [str(reports / "2026-08-06"), str(reports / "2026-08-07")]
