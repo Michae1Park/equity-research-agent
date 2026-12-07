@@ -46,8 +46,6 @@ def calculate(
             formula = " + ".join(inputs)
         elif op in OPERATIONS:
             required, formula = OPERATIONS[op]
-            if len(inputs) == len(required) and not set(required) & set(inputs):
-                inputs = dict(zip(required, inputs.values()))
             missing = [name for name in required if name not in inputs]
             if missing:
                 raise CalculatorError(f"{op} needs inputs {list(required)}; missing {missing}")
