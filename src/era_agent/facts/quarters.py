@@ -9,6 +9,7 @@ from era_agent.store import Store
 METRICS_FILE = Path(__file__).with_name("metrics.yaml")
 MAX_GAP_USD = 1e6
 SPANS = {"Q": (85, 95), "H1": (178, 184), "9M": (270, 276), "FY": (360, 368)}
+CUMULATIVE = ("H1", "9M")
 
 
 def metrics() -> dict[str, dict]:
@@ -30,7 +31,10 @@ class Quarter:
 
     @property
     def id(self) -> str:
-        key = f"FY{self.fiscal_year}" if self.period == "FY" else f"{self.fiscal_year}{self.period}"
+        if self.period in CUMULATIVE:
+            key = f"{self.fiscal_year}-{self.period}"
+        else:
+            key = f"FY{self.fiscal_year}" if self.period == "FY" else f"{self.fiscal_year}{self.period}"
         return f"q:{self.ticker}:{self.metric}:{key}"
 
 
@@ -77,6 +81,37 @@ def _visible(store: Store, ticker: str, concepts: list[str]) -> dict[tuple, dict
     return chosen
 
 
+def _by_year(facts: dict[tuple, dict]) -> dict[int, dict[str, dict]]:
+    by_year: dict[int, dict[str, dict]] = {}
+    for (start, end), r in facts.items():
+        if start is None:
+            continue
+        span, d = _span(start, end), date.fromisoformat(end)
+        if span is None or d.month not in (3, 6, 9, 12):
+            continue
+        if span == "Q":
+            name = f"Q{d.month // 3}"
+        elif date.fromisoformat(start) != date(d.year, 1, 1):
+            continue
+        else:
+            name = span
+        by_year.setdefault(d.year, {})[name] = r
+    return by_year
+
+
+def cumulative(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
+    if spec["kind"] != "flow":
+        return []
+    concepts = spec.get("companies", {}).get(ticker, spec["concepts"])
+    restated = restated_periods(store, ticker, concepts)
+    return [
+        Quarter(ticker, metric, year, name, r["value"], r["unit"], "direct", [r["id"]], r["filed"],
+                (r["start"], r["end"]) in restated)
+        for year, p in sorted(_by_year(_visible(store, ticker, concepts)).items())
+        for name, r in p.items() if name in CUMULATIVE
+    ]
+
+
 def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
     concepts = spec.get("companies", {}).get(ticker, spec["concepts"])
     facts = _visible(store, ticker, concepts)
@@ -107,22 +142,7 @@ def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
                 q(d.year, f"Q{d.month // 3}", r["value"], r["unit"], "instant", [r])
         return out
 
-    by_year: dict[int, dict[str, dict]] = {}
-    for (start, end), r in facts.items():
-        if start is None:
-            continue
-        span, d = _span(start, end), date.fromisoformat(end)
-        if span is None or d.month not in (3, 6, 9, 12):
-            continue
-        if span == "Q":
-            name = f"Q{d.month // 3}"
-        elif date.fromisoformat(start) != date(d.year, 1, 1):
-            continue
-        else:
-            name = span
-        by_year.setdefault(d.year, {})[name] = r
-
-    for year, p in sorted(by_year.items()):
+    for year, p in sorted(_by_year(facts).items()):
         unit = next(iter(p.values()))["unit"]
         if "FY" in p:
             q(year, "FY", p["FY"]["value"], unit, "direct", [p["FY"]])

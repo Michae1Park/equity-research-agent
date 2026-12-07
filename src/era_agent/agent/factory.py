@@ -13,7 +13,7 @@ from era_agent.store import Store
 
 def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dict):
     base = SubQuestionRetriever.from_settings(Store(db), retrieval)
-    model = get_model(generation["model"], base_url=generation["base_url"], thinking=False)
+    model = get_model(generation["model"], base_url=generation["base_url"], thinking=generation.get("thinking", False))
     lock, search_lock = threading.Lock(), threading.Lock()
     books: dict[str, Book] = {}
 

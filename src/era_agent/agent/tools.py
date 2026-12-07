@@ -95,9 +95,9 @@ SPECS |= {
         "financials",
         "Reported financial lines of a company by quarter and full year, from its XBRL "
         "filings: revenue, net_income, operating_income, diluted_eps, operating_cash_flow and "
-        "the others listed on an unknown metric. Q4 and other quarters missing from the filings "
-        "are derived (Q4 = FY - 9M) and say so. Values in USD (per share: USD/shares). Cite a "
-        "value by its id.",
+        "the others listed on an unknown metric. A quarter the filings don't report on its own "
+        "(usually Q4) comes with the cumulative figures to compute it from (FY, 9M, H1). Values "
+        "in USD (per share: USD/shares). Cite a value by its id.",
         {
             "type": "object",
             "properties": {
@@ -469,16 +469,25 @@ class Toolbox:
         return sorted({f.ticker for f in self.store.filings()})
 
     def financials(self, company: str, metric: str, periods: list[str] | None = None) -> dict:
-        from era_agent.facts.quarters import derive, metrics
+        from era_agent.facts.quarters import cumulative, derive, metrics
 
         ticker, specs = self._ticker(company), metrics()
         if metric not in specs:
             return {"error": f"unknown metric {metric!r}", "metrics": sorted(specs)}
-        rows = [
-            {"id": q.id, "period": _key(q), "value": _round(q.value), "unit": q.unit,
-             "derivation": q.derivation} | ({"restated": True} if q.restated else {})
-            for q in derive(self.store, ticker, metric, specs[metric])
-        ]
+        quarters = derive(self.store, ticker, metric, specs[metric])
+        reported = {(q.fiscal_year, q.period): q for q in quarters if q.derivation in REPORTED}
+        reported |= {(q.fiscal_year, q.period): q for q in cumulative(self.store, ticker, metric, specs[metric])}
+
+        def row(q) -> dict:
+            return ({"id": q.id, "period": _key(q), "value": _round(q.value), "unit": q.unit}
+                    | ({"restated": True} if q.restated else {}))
+
+        def unreported(q) -> dict:
+            inputs = [reported.get((q.fiscal_year, p)) for p in UNREPORTED_INPUTS[q.period]]
+            return {"period": _key(q), "value": None, "note": UNREPORTED_NOTE,
+                    "inputs": [row(x) for x in inputs if x]}
+
+        rows = [row(q) if q.derivation in REPORTED else unreported(q) for q in quarters]
         return {"company": ticker, "metric": metric} | _pick(rows, periods)
 
     def company_kpis(
@@ -858,7 +867,15 @@ def _round(value, unit: str | None = None):
     return hundredths(value, unit)
 
 
+REPORTED = ("direct", "instant")
+UNREPORTED_INPUTS = {"Q2": ("H1", "Q1"), "Q3": ("9M", "H1"), "Q4": ("FY", "9M")}
+UNREPORTED_NOTE = ("not reported as a quarter; the filings report the cumulative periods in inputs "
+                   "(H1 = first half, 9M = first nine months, FY = full year); compute it from them with the calculator")
+
+
 def _key(q) -> str:
+    if q.period in ("H1", "9M"):
+        return f"{q.fiscal_year}-{q.period}"
     return f"FY{q.fiscal_year}" if q.period == "FY" else f"{q.fiscal_year}{q.period}"
 
 

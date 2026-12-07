@@ -97,11 +97,12 @@ class Resolver:
                       "reportDate": f.period_end_date, "ticker": f.ticker}
 
     def _quarter(self, ref: Ref, ticker: str, metric: str, period: str) -> Resolved | None:
-        from era_agent.facts.quarters import derive, metrics
+        from era_agent.facts.quarters import cumulative, derive, metrics
 
         spec = metrics().get(metric)
         found = spec and next(
-            (q for q in derive(self.store, ticker, metric, spec) if q.id == ref.id), None
+            (q for q in [*derive(self.store, ticker, metric, spec),
+                         *cumulative(self.store, ticker, metric, spec)] if q.id == ref.id), None
         )
         if not found:
             return None

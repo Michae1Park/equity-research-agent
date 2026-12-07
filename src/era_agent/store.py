@@ -263,12 +263,15 @@ def target_key(printed: str) -> str:
     return f"{year[1]}Q{quarter[1]}" if quarter else f"FY{year[1]}"
 
 
+BUSY_TIMEOUT_SECONDS = 60
+
+
 class Store:
     def __init__(self, path: Path, asof: AsOf | None = None):
         self.asof = asof or AsOf.today()
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=BUSY_TIMEOUT_SECONDS)
         self.db.row_factory = sqlite3.Row
         self.db.enable_load_extension(True)
         sqlite_vec.load(self.db)
