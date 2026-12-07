@@ -89,7 +89,9 @@ class AnthropicModel:
                 {"name": t.name, "description": t.description, "input_schema": t.parameters}
                 for t in tools
             ]
-            if tool_choice:
+            if isinstance(tool_choice, dict):
+                kwargs["tool_choice"] = {"type": "tool", "name": tool_choice["function"]["name"]}
+            elif tool_choice:
                 kwargs["tool_choice"] = {"type": tool_choice}
         if system:
             kwargs["system"] = system

@@ -141,7 +141,7 @@ def logged_complete(complete):
             _write(
                 "INSERT INTO llm_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uuid.uuid4().hex, _run_id.get(), _scope.get(), getattr(self, "name", None),
-                 system, _json(messages), _json(tools), tool_choice, max_tokens,
+                 system, _json(messages), _json(tools), _json(tool_choice) if isinstance(tool_choice, dict) else tool_choice, max_tokens,
                  r.text if r else None, _json(r.tool_calls) if r else None,
                  r.stop_reason if r else None, r.input_tokens if r else None,
                  r.output_tokens if r else None,

@@ -38,7 +38,7 @@ Rules:
 
 {coverage}
 
-When you are done, reply with only a JSON object as your message text, no other text. The answer is never a tool call (there is no "answer" tool):
+When you are done, call the answer tool once, on its own, with this object:
 {
   "answer": "The answer in plain language, 1–3 sentences. Cite claims with markers like [1], [2] matching claim ids.",
   "claims": [

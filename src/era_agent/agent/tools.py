@@ -1,10 +1,11 @@
 import json
 from dataclasses import dataclass
 
+from era_agent.agent.schema import problems, strict
 from era_agent.agent.sec import SecData, SecError
 from era_agent.asof import AsOf
 from era_agent.corpus import resolve_company
-from era_agent.generation.calculator import CalculatorError, calculate
+from era_agent.generation.calculator import OPERATIONS, CalculatorError, calculate
 from era_agent.models import ToolSpec
 from era_agent.numbers import hundredths
 from era_agent.retrieval.search import SubQuestionRetriever
@@ -13,11 +14,18 @@ from era_agent.telemetry import logged_tool
 
 COMPANY = {"type": "string", "description": "Ticker or name, e.g. AAPL or Apple"}
 YEARS = {"type": "array", "items": {"type": "integer"}, "description": "Fiscal years (10-Ks)"}
+PERIOD_KEY = {
+    "type": "string",
+    "pattern": r"FY\d{4}E?|\d{4}(Q[1-4]|E|-H1|-9M)?",
+    "description": "a quarter 2026Q2, a fiscal year FY2025, a forecast year 2027E, or 2025-H1 / 2025-9M",
+}
+MONTH = {"type": "string", "pattern": r"\d{4}-\d{2}", "description": "YYYY-MM"}
 PERIODS = {
     "type": "array",
-    "items": {"type": "string"},
+    "items": PERIOD_KEY,
     "description": "Period keys, e.g. 2026Q2 or FY2025 (default: the latest eight)",
 }
+CALC_OPS = [*OPERATIONS, "sum"]
 MAX_ROWS = 40
 
 SPECS = {
@@ -44,16 +52,21 @@ SPECS = {
     ),
     "calculator": ToolSpec(
         "calculator",
-        "Do arithmetic exactly. Give a named op (pct_change: old, new; cagr: start, end, "
-        "years; ratio: numerator, denominator; percent_of: part, total; difference: a, b; "
-        "sum: any inputs) or an expression over named inputs, e.g. '(a - b) / b * 100'. "
+        "Do arithmetic exactly. Give either a named op with its input names (pct_change: old, "
+        "new; cagr: start, end, years; ratio: numerator, denominator; percent_of: part, total; "
+        "difference: a, b; sum: any names), e.g. {\"op\": \"pct_change\", \"inputs\": {\"old\": "
+        "9917, \"new\": 12241}}, or an expression over named inputs, e.g. {\"expression\": "
+        "\"(a - b) / b * 100\", \"inputs\": {\"a\": 4412, \"b\": 4060}}. One result per call. "
         "For reported figures only: not for projections or forecasts.",
         {
             "type": "object",
             "properties": {
-                "op": {"type": "string"},
-                "expression": {"type": "string"},
-                "inputs": {"type": "object", "additionalProperties": {"type": "number"}},
+                "op": {"type": "string", "enum": CALC_OPS,
+                       "description": "A named op; leave out when you give an expression"},
+                "expression": {"type": "string",
+                               "description": "Arithmetic over the input names; leave out with op"},
+                "inputs": {"type": "object", "additionalProperties": {"type": "number"},
+                           "description": "Input name → number; a named op needs exactly its names"},
             },
             "required": ["inputs"],
         },
@@ -269,7 +282,8 @@ SPECS |= {
         {
             "type": "object",
             "properties": {"company": COMPANY,
-                           "period": {"type": "string", "description": "e.g. 2026Q2"}},
+                           "period": {**PERIOD_KEY, "pattern": r"\d{4}Q[1-4]",
+                                      "description": "A reported quarter, e.g. 2026Q2"}},
             "required": ["company", "period"],
         },
     ),
@@ -307,11 +321,11 @@ SPECS["crosscheck"] = ToolSpec(
     {
         "type": "object",
         "properties": {
-            "series": {"type": "string",
+            "series": {"type": "string", "enum": ["tlc", "bts"],
                        "description": "tlc (with companies) or bts (airline passengers)"},
             "companies": {"type": "array", "items": COMPANY, "description": "For tlc"},
-            "start": {"type": "string", "description": "YYYY-MM (default: the latest year)"},
-            "end": {"type": "string", "description": "YYYY-MM"},
+            "start": {**MONTH, "description": "YYYY-MM (default: the latest year)"},
+            "end": MONTH,
         },
         "required": ["series"],
     },
@@ -360,19 +374,31 @@ class Toolbox:
 
     def _spec(self, name: str) -> ToolSpec:
         v4 = self.tool_set in ("ask", "research")
-        return (ASK_SPECS if v4 else {}).get(name) or SPECS[name]
+        spec = (ASK_SPECS if v4 else {}).get(name) or SPECS[name]
+        return ToolSpec(spec.name, spec.description, strict(spec.parameters))
 
     @logged_tool
     def call(self, name: str, arguments: dict) -> dict:
         if name not in TOOL_SETS[self.tool_set]:
-            return {"error": f"unknown tool {name!r}; tools: {list(TOOL_SETS[self.tool_set])}"}
-        arguments = _coerce(arguments, self._spec(name).parameters["properties"])
+            return tool_error("unknown_tool", f"unknown tool {name!r}",
+                              f"call one of {list(TOOL_SETS[self.tool_set])}")
+        spec = self._spec(name)
+        arguments = _coerce(arguments if isinstance(arguments, dict) else {}, spec.parameters["properties"])
+        found = problems(arguments, spec.parameters)
+        if found:
+            return tool_error("bad_arguments", "; ".join(found), f"fix the arguments to match the {name} schema")
         try:
-            return getattr(self, name)(**arguments)
+            result = getattr(self, name)(**arguments)
         except (TypeError, AttributeError) as e:
-            return {"error": f"bad arguments for {name}: {e}"}
-        except (CalculatorError, SecError, ValueError) as e:
-            return {"error": str(e)}
+            return tool_error("bad_arguments", f"bad arguments for {name}: {e}")
+        except CalculatorError as e:
+            return tool_error("calculation_error", str(e), _calculator_hint(arguments))
+        except (SecError, ValueError) as e:
+            return tool_error("invalid_request", str(e))
+        if isinstance(result, dict) and isinstance(result.get("error"), str):
+            message = result.pop("error")
+            return tool_error("not_found", message) | result
+        return result
 
 
     def search_filings(
@@ -871,6 +897,21 @@ REPORTED = ("direct", "instant")
 UNREPORTED_INPUTS = {"Q2": ("H1", "Q1"), "Q3": ("9M", "H1"), "Q4": ("FY", "9M")}
 UNREPORTED_NOTE = ("not reported as a quarter; the filings report the cumulative periods in inputs "
                    "(H1 = first half, 9M = first nine months, FY = full year); compute it from them with the calculator")
+
+
+def tool_error(code: str, message: str, hint: str | None = None) -> dict:
+    return {"error": {"code": code, "message": message} | ({"hint": hint} if hint else {})}
+
+
+def _calculator_hint(arguments: dict) -> str | None:
+    op = arguments.get("op")
+    if op in OPERATIONS:
+        names = OPERATIONS[op][0]
+        example = ", ".join(f'"{n}": <number>' for n in names)
+        return f'{op} takes inputs named exactly {list(names)}: {{"op": "{op}", "inputs": {{{example}}}}}'
+    if arguments.get("op") and arguments.get("expression"):
+        return "give either op or expression, not both"
+    return None
 
 
 def _key(q) -> str:

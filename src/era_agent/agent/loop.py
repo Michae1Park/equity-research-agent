@@ -7,11 +7,13 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from era_agent.agent.tools import Toolbox
+from era_agent.agent.schema import problems as schema_problems
+from era_agent.agent.schema import strict
+from era_agent.agent.tools import Toolbox, tool_error
 from era_agent.generation.answers import finalize, unparsed
 from era_agent.generation.generate import corpus_table
 from era_agent.generation.verify import numbers_in, unit_scale
-from era_agent.models import Model, parse_json
+from era_agent.models import Model, ToolSpec, parse_json
 from era_agent.prompts import PROMPTS
 
 PROMPT = PROMPTS / "agent.md"
@@ -24,14 +26,49 @@ SEC_GUIDANCE = (
     "- edgar_filings answers which filings exist and when (dates, accessions); it has no "
     "financial data.\n"
 )
-ANSWER_NOW = "Tool budget used up. Answer now with the JSON object from what you have."
-JSON_ONLY = "Reply again with only the JSON object."
+ANSWER_NOW = "Tool budget used up. Call the answer tool now with what you have."
+JSON_ONLY = "Submit your answer by calling the answer tool."
+ANSWER = "answer"
+NULLABLE_STRING = {"type": ["string", "null"]}
+ANSWER_SPEC = ToolSpec(
+    ANSWER,
+    "Submit your final answer. Call it once, alone, when you are done; it ends your turn.",
+    strict({
+        "type": "object",
+        "properties": {
+            "answer": {"type": "string", "description": "The answer in plain language, citing claims as [1], [2]"},
+            "claims": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "text": {"type": "string"},
+                        "value": {"type": ["number", "null"]},
+                        "unit": NULLABLE_STRING,
+                        "company": NULLABLE_STRING,
+                        "period": NULLABLE_STRING,
+                        "fiscal_year": {"type": ["integer", "null"]},
+                        "chunk_ids": {"type": "array", "items": {"type": "string"}},
+                        "calculation": {"type": ["object", "null"]},
+                    },
+                    "required": ["id", "text", "value", "chunk_ids"],
+                },
+            },
+            "table": {"type": ["object", "null"]},
+            "scope_notice": NULLABLE_STRING,
+            "abstained": {"type": "boolean"},
+        },
+        "required": ["answer", "claims", "abstained"],
+    }),
+)
+FORCE_ANSWER = {"type": "function", "function": {"name": ANSWER}}
 REPEATED = "You already made this exact call; its result is above. Use it, or answer."
 CONTEXT_FULL = " …(cut: the context is full; answer from what you have)"
 REVIEW = ("Before this answer is final, fix these problems:\n{problems}\nEvery number in \"answer\" "
           "needs its own claim whose \"value\" is that number as the tool or calculator gave it, citing "
           "the ids that hold it (a calculated number cites its calculator call and its inputs' ids). "
-          "Call tools if you need to, then reply with the corrected JSON object.")
+          "Call tools if you need to, then call the answer tool again with the corrected answer.")
 LABELS = re.compile(r"\[\d+\]|\b(?=\w*[A-Za-z])(?=\w*\d)\w+\b|\b(?:19|20)\d\d\b")
 MATCH_TOLERANCE = 0.005
 SMALL_COUNT = 100
@@ -194,13 +231,15 @@ class Agent:
         messages = state["messages"]
         if over and messages[-1]["role"] != "user":
             messages = messages + [{"role": "user", "content": ANSWER_NOW}]
+        first = state["turns"] == 0
+        tools = [ANSWER_SPEC] if over else self.toolbox.specs + ([] if first else [ANSWER_SPEC])
         started = time.perf_counter()
         response = self.model.complete(
             messages,
-            tools=self.toolbox.specs,
+            tools=tools,
             system=self.system,
             max_tokens=self.max_tokens,
-            tool_choice="none" if over else ("required" if state["turns"] == 0 else None),
+            tool_choice=FORCE_ANSWER if over else ("required" if first else None),
         )
         step = Step(
             "model",
@@ -217,18 +256,39 @@ class Agent:
             "reply": response.text,
             "stop": "",
         }
-        if response.tool_calls and not over:
+        submitted = next((c for c in response.tool_calls if c.name == ANSWER), None)
+        if response.tool_calls and not submitted and not over:
             return update
-        raw = parse_answer(response.text)
-        if raw.get("format_error"):
-            if not state["retried"]:
-                retry = {"role": "user", "content": JSON_ONLY}
-                return update | {"messages": messages + [retry], "retried": True, "stop": "retry"}
+        if submitted:
+            step.name, step.arguments = ANSWER, submitted.arguments
+            raw = submitted.arguments if isinstance(submitted.arguments, dict) else {}
+            found = [submitted.error] if submitted.error else schema_problems(raw, ANSWER_SPEC.parameters)
+            update["reply"] = json.dumps(raw, ensure_ascii=False)
+            if found:
+                raw = {**raw, "format_error": True}
+        else:
+            raw = parse_answer(response.text)
+            found = ["no answer tool call"] if raw.get("format_error") else []
+
+        def back(content: str) -> list[dict]:
+            if not response.tool_calls:
+                return [{"role": "user", "content": content}]
+            return [{"role": "tool", "tool_call_id": c.id,
+                     "content": content if c is submitted else json.dumps(tool_error(
+                         "not_run", "not run: the answer call ends the turn"))}
+                    for c in response.tool_calls]
+
+        if found:
+            if not state["retried"] and not over:
+                content = (json.dumps(tool_error("bad_answer", "; ".join(map(str, found)), JSON_ONLY))
+                           if submitted else JSON_ONLY)
+                return update | {"messages": messages + back(content), "retried": True, "stop": "retry"}
         elif not over and not state["reviewed"]:
             problems = self._problems(raw)
             if problems:
-                review = {"role": "user", "content": REVIEW.format(problems="\n".join(problems))}
-                return update | {"messages": messages + [review], "reviewed": True, "stop": "retry"}
+                review = REVIEW.format(problems="\n".join(problems))
+                content = json.dumps(tool_error("answer_review", review)) if submitted else review
+                return update | {"messages": messages + back(content), "reviewed": True, "stop": "retry"}
         return update | {"stop": "budget" if over else "answered"}
 
     def _problems(self, raw: dict) -> list[str]:
@@ -246,6 +306,8 @@ class Agent:
     def _route(self, state: State) -> str:
         if state["stop"] == "retry":
             return "model"
+        if state["stop"]:
+            return END
         last = state["messages"][-1]
         return "tools" if last["role"] == "assistant" and last.get("tool_calls") else END
 
@@ -256,11 +318,11 @@ class Agent:
         for call in messages[-1]["tool_calls"]:
             started = time.perf_counter()
             if call.error:
-                result = {"error": call.error}
+                result = tool_error("unparseable_call", call.error)
             elif calls >= self.max_calls:
-                result = {"error": ANSWER_NOW}
+                result = tool_error("budget_exhausted", ANSWER_NOW)
             elif _key(call.name, call.arguments) in made:
-                result = {"error": REPEATED}
+                result = tool_error("repeated_call", REPEATED)
             else:
                 result = self.toolbox.call(call.name, call.arguments)
             calls += 1
