@@ -6,10 +6,8 @@ from difflib import SequenceMatcher
 from era_agent.agent.loop import JSON_ONLY, Agent, Step, coverage_table
 from era_agent.generation.answers import finalize, unparsed
 from era_agent.models import Model, parse_json
-from era_agent.prompts import PROMPTS
+from era_agent.prompts import agent_prompt
 
-PLAN_PROMPT = PROMPTS / "plan.md"
-COMBINE_PROMPT = PROMPTS / "combine.md"
 MODES = ("ask", "research")
 USABLE = ("verified", "calculated", "cited")
 NOT_FROM_SUB = "not from a sub-answer"
@@ -58,10 +56,11 @@ class Investigator:
         self.toolbox = toolbox
         coverage = coverage_table(toolbox.store)
         as_of = toolbox.asof.date.isoformat()
-        self.plan_system = (PLAN_PROMPT.read_text().replace("{as_of}", as_of)
+        prompt_set = self.agents["research"].prompt_set
+        self.plan_system = (agent_prompt("plan.md", prompt_set).read_text().replace("{as_of}", as_of)
                             .replace("{max_sub}", str(self.max_sub))
                             .replace("{coverage}", coverage))
-        self.combine_system = COMBINE_PROMPT.read_text().replace("{as_of}", as_of)
+        self.combine_system = agent_prompt("combine.md", prompt_set).read_text().replace("{as_of}", as_of)
 
     def run(self, question: str) -> Investigation:
         start = time.perf_counter()

@@ -6,6 +6,7 @@ from era_agent.agent.loop import Agent
 from era_agent.agent.tools import Toolbox
 from era_agent.asof import AsOf
 from era_agent.models import get_model
+from era_agent.prompts import DEFAULT_SET
 from era_agent.research.book import Book
 from era_agent.retrieval.search import SubQuestionRetriever
 from era_agent.store import Store
@@ -38,6 +39,7 @@ def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dic
         return Agent(model, toolbox, max_calls=agent_config["max_calls"],
                      max_turns=agent_config["max_turns"], max_tokens=generation["max_tokens"],
                      result_chars=agent_config["result_chars"],
-                     max_context=agent_config["max_context"])
+                     max_context=agent_config["max_context"],
+                     prompt_set=agent_config.get("prompt_set", DEFAULT_SET))
 
     return agent

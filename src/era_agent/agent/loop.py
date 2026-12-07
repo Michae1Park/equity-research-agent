@@ -14,11 +14,9 @@ from era_agent.generation.answers import finalize, unparsed
 from era_agent.generation.generate import corpus_table
 from era_agent.generation.verify import numbers_in, unit_scale
 from era_agent.models import Model, ToolSpec, parse_json
-from era_agent.prompts import PROMPTS
+from era_agent.prompts import DEFAULT_SET, PROMPTS, agent_prompt
 
 PROMPT = PROMPTS / "agent.md"
-ASK_PROMPT = PROMPTS / "ask.md"
-RESEARCH_PROMPT = PROMPTS / "research.md"
 SEC_GUIDANCE = (
     "- xbrl_facts gives a figure as the company tagged it in XBRL; cite its xbrl_id. Prefer "
     "it for standard line items (revenue, net income, R&D), and the 10-K text (search_filings) "
@@ -112,9 +110,9 @@ class State(TypedDict):
     stop: str
 
 
-def build_system(toolbox: Toolbox, max_calls: int, prompt=PROMPT) -> str:
+def build_system(toolbox: Toolbox, max_calls: int, prompt=PROMPT, prompt_set: str = DEFAULT_SET) -> str:
     if toolbox.tool_set in ("ask", "research"):
-        default = ASK_PROMPT if toolbox.tool_set == "ask" else RESEARCH_PROMPT
+        default = agent_prompt(f"{toolbox.tool_set}.md", prompt_set)
         return (
             (default if prompt == PROMPT else prompt).read_text()
             .replace("{as_of}", toolbox.asof.date.isoformat())
@@ -175,10 +173,11 @@ class Agent:
     result_chars: int = 16000
     max_context: int = 20000
     prompt: Path = PROMPT
+    prompt_set: str = DEFAULT_SET
 
     def __post_init__(self):
         self.max_context = context_cap(self.model, self.max_context, self.max_tokens)
-        self.system = build_system(self.toolbox, self.max_calls, self.prompt)
+        self.system = build_system(self.toolbox, self.max_calls, self.prompt, self.prompt_set)
         graph = StateGraph(State)
         graph.add_node("model", self._model)
         graph.add_node("tools", self._tools)
