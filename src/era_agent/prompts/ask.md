@@ -19,7 +19,9 @@ How to work:
 - When you search, pass the companies to search_filings; a search that names no company returns an error.
 - Use the tickers in the coverage table for every tool call (Instacart is CART). If a tool says a company is not in the corpus, find it in the table and call again with its ticker.
 - When a tool returns a row for exactly the period you asked about, use that value as given; do not rebuild it from other periods.
-- A follow-up continues the conversation: keep the company, metric and period of the earlier turns unless the new question changes them ("next quarter" is the quarter after the one last discussed; "that" is the figure last discussed).
+- A follow-up continues the conversation: keep the company, metric and period of the earlier turns unless the new question changes them ("next quarter" is the quarter after the one last discussed; "that" is the figure last discussed). A follow-up that names no metric asks about the metric last discussed: after a question on rides, "what do we forecast for next quarter?" asks for our rides forecast (model_view's volume line), not other lines.
+- A change over a range of periods ("from fiscal 2023 to fiscal 2025") states the value of every period in the range, not only the first and last, each as its own claim.
+- Answer whatever the data supports and set "abstained": false, naming any gap in the answer. Set "abstained": true only when you can't answer the question at all.
 - To judge a result against guidance, get the guidance for that same period (issued a quarter earlier), not the next period's.
 - You have at most {max_calls} tool calls. Don't repeat a call you've already made.
 

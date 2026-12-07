@@ -1,4 +1,5 @@
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from era_agent.agent.tools import Toolbox
 from era_agent.generation.answers import finalize, unparsed
 from era_agent.generation.generate import corpus_table
+from era_agent.generation.verify import numbers_in, unit_scale
 from era_agent.models import Model, parse_json
 from era_agent.prompts import PROMPTS
 
@@ -26,6 +28,13 @@ ANSWER_NOW = "Tool budget used up. Answer now with the JSON object from what you
 JSON_ONLY = "Reply again with only the JSON object."
 REPEATED = "You already made this exact call; its result is above. Use it, or answer."
 CONTEXT_FULL = " …(cut: the context is full; answer from what you have)"
+REVIEW = ("Before this answer is final, fix these problems:\n{problems}\nEvery number in \"answer\" "
+          "needs its own claim whose \"value\" is that number as the tool or calculator gave it, citing "
+          "the ids that hold it (a calculated number cites its calculator call and its inputs' ids). "
+          "Call tools if you need to, then reply with the corrected JSON object.")
+LABELS = re.compile(r"\[\d+\]|\b(?=\w*[A-Za-z])(?=\w*\d)\w+\b|\b(?:19|20)\d\d\b")
+MATCH_TOLERANCE = 0.005
+SMALL_COUNT = 100
 CHARS_PER_TOKEN = 3
 MIN_RESULT_CHARS = 400
 
@@ -61,6 +70,7 @@ class State(TypedDict):
     calls: int
     turns: int
     retried: bool
+    reviewed: bool
     reply: str
     stop: str
 
@@ -152,6 +162,7 @@ class Agent:
                 "calls": 0,
                 "turns": 0,
                 "retried": False,
+                "reviewed": False,
                 "reply": "",
                 "stop": "",
             },
@@ -208,11 +219,29 @@ class Agent:
         }
         if response.tool_calls and not over:
             return update
-        if parse_answer(response.text).get("format_error"):
+        raw = parse_answer(response.text)
+        if raw.get("format_error"):
             if not state["retried"]:
                 retry = {"role": "user", "content": JSON_ONLY}
                 return update | {"messages": messages + [retry], "retried": True, "stop": "retry"}
+        elif not over and not state["reviewed"]:
+            problems = self._problems(raw)
+            if problems:
+                review = {"role": "user", "content": REVIEW.format(problems="\n".join(problems))}
+                return update | {"messages": messages + [review], "reviewed": True, "stop": "retry"}
         return update | {"stop": "budget" if over else "answered"}
+
+    def _problems(self, raw: dict) -> list[str]:
+        answer = finalize(raw, self.toolbox.store, self.toolbox.sec, self.toolbox.book)
+        problems = [f"- Claim {c['id']} ({c['value']} {c['unit'] or ''}): {c['status_reason']}"
+                    for c in answer["claims"] if c["status"] == "unverified"]
+        claimed = [c for c in answer["claims"] if isinstance(c["value"], (int, float))]
+        for number in numbers_in(LABELS.sub(" ", answer["answer"])):
+            if _plain_count(number):
+                continue
+            if not any(_same_number(number, c) for c in claimed):
+                problems.append(f"- \"{number.span}\" in the answer has no claim with that value.")
+        return problems
 
     def _route(self, state: State) -> str:
         if state["stop"] == "retry":
@@ -264,6 +293,19 @@ def parse_answer(text: str) -> dict:
         except ValueError:
             pass
     return unparsed(text)
+
+
+def _plain_count(number) -> bool:
+    return (number.decimals == 0 and not number.percent and number.scale is None
+            and "$" not in number.span and abs(number.value) < SMALL_COUNT)
+
+
+def _same_number(number, claim: dict) -> bool:
+    value = claim["value"]
+    if abs(abs(number.value) - abs(value)) <= MATCH_TOLERANCE:
+        return True
+    scale = unit_scale(claim.get("unit"))
+    return bool(number.scale and scale) and abs(abs(number.value * number.scale) - abs(value * scale)) <= MATCH_TOLERANCE * number.scale
 
 
 def _key(name: str, arguments: dict | None) -> str:
