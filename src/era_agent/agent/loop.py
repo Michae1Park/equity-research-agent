@@ -99,8 +99,18 @@ def coverage_table(store) -> str:
         earliest = min(f.period_end_date for f in filings)
         forms = "; ".join(f"{f} {latest[f]}" for f in ("ER", "10-Q", "10-K", "DEF14A")
                           if f in latest)
-        lines.append(f"- {ticker} {names[ticker]}: {forms}; from {earliest}")
+        lines.append(f"- {ticker} {names[ticker]}{_also_known_as(ticker, names[ticker])}: {forms}; from {earliest}")
     return "\n".join(lines)
+
+
+def _also_known_as(ticker: str, name: str) -> str:
+    from era_agent.corpus import company_by_ticker
+
+    try:
+        aliases = [a for a in company_by_ticker(ticker).aliases if a.lower() not in name.lower()]
+    except KeyError:
+        return ""
+    return f" (also {', '.join(aliases)})" if aliases else ""
 
 
 def context_cap(model, max_context: int, max_tokens: int) -> int:
