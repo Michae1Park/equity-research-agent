@@ -1,5 +1,8 @@
 import re
 
+PRIVATE = "x-"
+PATTERN = "x-pattern"
+FORM = "x-form"
 TYPES = {
     "string": str,
     "integer": int,
@@ -9,6 +12,14 @@ TYPES = {
     "object": dict,
     "null": type(None),
 }
+
+
+def public(schema):
+    if isinstance(schema, dict):
+        return {k: public(v) for k, v in schema.items() if not k.startswith(PRIVATE)}
+    if isinstance(schema, list):
+        return [public(v) for v in schema]
+    return schema
 
 
 def strict(schema: dict) -> dict:
@@ -30,8 +41,8 @@ def problems(value, schema: dict, path: str = "") -> list[str]:
             return [f"{where} must be {' or '.join(allowed)}, not {_kind(value)}"]
     if "enum" in schema and value not in schema["enum"]:
         return [f"{where} must be one of {schema['enum']}, not {value!r}"]
-    if "pattern" in schema and isinstance(value, str) and not re.fullmatch(schema["pattern"], value):
-        return [f"{where} {value!r} is not in the expected form ({schema.get('description', schema['pattern'])})"]
+    if PATTERN in schema and isinstance(value, str) and not re.fullmatch(schema[PATTERN], value):
+        return [f"{where} {value!r} is not in the expected form ({schema.get(FORM, schema[PATTERN])})"]
     found = []
     if isinstance(value, dict):
         properties = schema.get("properties", {})

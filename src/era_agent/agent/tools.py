@@ -1,7 +1,7 @@
 import json
 from dataclasses import dataclass
 
-from era_agent.agent.schema import problems, strict
+from era_agent.agent.schema import problems, public, strict
 from era_agent.agent.sec import SecData, SecError
 from era_agent.asof import AsOf
 from era_agent.corpus import resolve_company
@@ -16,10 +16,10 @@ COMPANY = {"type": "string", "description": "Ticker or name, e.g. AAPL or Apple"
 YEARS = {"type": "array", "items": {"type": "integer"}, "description": "Fiscal years (10-Ks)"}
 PERIOD_KEY = {
     "type": "string",
-    "pattern": r"FY\d{4}E?|\d{4}(Q[1-4]|E|-H1|-9M)?",
-    "description": "a quarter 2026Q2, a fiscal year FY2025, a forecast year 2027E, or 2025-H1 / 2025-9M",
+    "x-pattern": r"FY\d{4}E?|\d{4}(Q[1-4]|E|-H1|-9M)?",
+    "x-form": "one period per item: a quarter 2026Q2, a fiscal year FY2025, a forecast year 2027E, or 2025-H1 / 2025-9M",
 }
-MONTH = {"type": "string", "pattern": r"\d{4}-\d{2}", "description": "YYYY-MM"}
+MONTH = {"type": "string", "x-pattern": r"\d{4}-\d{2}", "x-form": "YYYY-MM", "description": "YYYY-MM"}
 PERIODS = {
     "type": "array",
     "items": PERIOD_KEY,
@@ -282,7 +282,7 @@ SPECS |= {
         {
             "type": "object",
             "properties": {"company": COMPANY,
-                           "period": {**PERIOD_KEY, "pattern": r"\d{4}Q[1-4]",
+                           "period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q2",
                                       "description": "A reported quarter, e.g. 2026Q2"}},
             "required": ["company", "period"],
         },
@@ -370,7 +370,8 @@ class Toolbox:
 
     @property
     def specs(self) -> list[ToolSpec]:
-        return [self._spec(name) for name in TOOL_SETS[self.tool_set]]
+        return [ToolSpec(s.name, s.description, public(s.parameters))
+                for s in map(self._spec, TOOL_SETS[self.tool_set])]
 
     def _spec(self, name: str) -> ToolSpec:
         v4 = self.tool_set in ("ask", "research")
