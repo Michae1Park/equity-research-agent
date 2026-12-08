@@ -11,7 +11,7 @@ How to work:
 
 {coverage}
 
-When you are done, reply with only a JSON object, no other text:
+When you are done, call the answer tool with these arguments:
 {
   "answer": "One or two sentences: what you changed and why.",
   "proposals": [

@@ -1,7 +1,7 @@
 import re
 from dataclasses import asdict, dataclass
 
-from era_agent.agent.loop import Agent
+from era_agent.agent.loop import Agent, answer_tool
 from era_agent.agent.tools import Toolbox
 from era_agent.models import get_model, parse_json
 from era_agent.prompts import PROMPTS
@@ -10,6 +10,17 @@ from era_agent.research.refs import Resolver
 from era_agent.store import Store
 
 PROMPT = PROMPTS / "propose.md"
+STRINGS = {"type": "array", "items": {"type": "string"}}
+PROPOSALS = answer_tool({
+    "answer": {"type": "string", "description": "One or two sentences: what you changed and why"},
+    "proposals": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"driver": {"type": "string"}, "value": {"type": "number"},
+                       "basis": {"type": "string", "enum": ["evidence-based", "analyst-imposed"]},
+                       "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+                       "rationale": {"type": "string"}, "evidence": STRINGS},
+        "required": ["driver", "value", "basis", "confidence", "rationale", "evidence"]}},
+}, ["answer", "proposals"])
 GROWTH_SLACK = 0.05
 
 
@@ -75,7 +86,7 @@ def propose(model: Model, store: Store, anchored: dict[str, float], settings: di
     budget = config["budget"]
     agent = Agent(llm, Toolbox(store, search, None, "ask"), max_calls=budget["max_calls"],
                   max_tokens=budget["max_tokens"], max_context=budget["max_context"],
-                  prompt=PROMPT)
+                  prompt=PROMPT, answer_spec=PROPOSALS, review=False)
     view = driver_view(model, {k: v for k, v in bounds.items() if k != "fade"}, anchored,
                        fade_bounds)
     run = agent.run(f"Set the forecast assumptions for {model.ticker}.\n\n{view}")

@@ -28,9 +28,16 @@ ANSWER_NOW = "Tool budget used up. Call the answer tool now with what you have."
 JSON_ONLY = "Submit your answer by calling the answer tool."
 ANSWER = "answer"
 NULLABLE_STRING = {"type": ["string", "null"]}
+ANSWER_DOC = "Submit your final answer. Call it once, alone, when you are done; it ends your turn."
+
+
+def answer_tool(properties: dict, required: list[str]) -> ToolSpec:
+    return ToolSpec(ANSWER, ANSWER_DOC, strict({"type": "object", "properties": properties, "required": required}))
+
+
 ANSWER_SPEC = ToolSpec(
     ANSWER,
-    "Submit your final answer. Call it once, alone, when you are done; it ends your turn.",
+    ANSWER_DOC,
     strict({
         "type": "object",
         "properties": {
@@ -174,6 +181,8 @@ class Agent:
     max_context: int = 20000
     prompt: Path = PROMPT
     prompt_set: str = DEFAULT_SET
+    answer_spec: ToolSpec = field(default_factory=lambda: ANSWER_SPEC)
+    review: bool = True
 
     def __post_init__(self):
         self.max_context = context_cap(self.model, self.max_context, self.max_tokens)
@@ -231,7 +240,7 @@ class Agent:
         if over and messages[-1]["role"] != "user":
             messages = messages + [{"role": "user", "content": ANSWER_NOW}]
         first = state["turns"] == 0
-        tools = [ANSWER_SPEC] if over else self.toolbox.specs + ([] if first else [ANSWER_SPEC])
+        tools = [self.answer_spec] if over else self.toolbox.specs + ([] if first else [self.answer_spec])
         started = time.perf_counter()
         response = self.model.complete(
             messages,
@@ -261,7 +270,7 @@ class Agent:
         if submitted:
             step.name, step.arguments = ANSWER, submitted.arguments
             raw = submitted.arguments if isinstance(submitted.arguments, dict) else {}
-            found = [submitted.error] if submitted.error else schema_problems(raw, ANSWER_SPEC.parameters)
+            found = [submitted.error] if submitted.error else schema_problems(raw, self.answer_spec.parameters)
             update["reply"] = json.dumps(raw, ensure_ascii=False)
             if found:
                 raw = {**raw, "format_error": True}
@@ -282,7 +291,7 @@ class Agent:
                 content = (json.dumps(tool_error("bad_answer", "; ".join(map(str, found)), JSON_ONLY))
                            if submitted else JSON_ONLY)
                 return update | {"messages": messages + back(content), "retried": True, "stop": "retry"}
-        elif not over and not state["reviewed"]:
+        elif self.review and not over and not state["reviewed"]:
             problems = self._problems(raw)
             if problems:
                 review = REVIEW.format(problems="\n".join(problems))
