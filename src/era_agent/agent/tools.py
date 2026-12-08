@@ -12,6 +12,7 @@ from era_agent.retrieval.search import SubQuestionRetriever
 from era_agent.store import ChunkRecord, Store, period_parts
 from era_agent.telemetry import logged_tool
 
+UNSET_WHEN_ZERO = {"other_income"}
 COMPANY = {"type": "string", "description": "Ticker or name, e.g. AAPL or Apple"}
 YEARS = {"type": "array", "items": {"type": "integer"}, "description": "Fiscal years (10-Ks)"}
 PERIOD_KEY = {
@@ -709,7 +710,7 @@ class Toolbox:
                  "default": _round(f.defaults.get(k), "fraction"),
                  "source": f"guidance {anchored[k].guide_id}" if k in anchored else "default"}
                 for k, v in sorted(m.assumptions.items())
-                if not k.endswith((".lo", ".hi"))],
+                if not k.endswith((".lo", ".hi")) and not (k in UNSET_WHEN_ZERO and not v)],
             "exceptions": [e["item"] for e in f.exceptions][:6],
         }
 

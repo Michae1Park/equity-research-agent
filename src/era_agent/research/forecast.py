@@ -256,6 +256,8 @@ def _default(model: Model, name: str, f: dict, bands: dict) -> float | None:
             income) else f["tax_rate_bounds"][0]
         lo, hi = f["tax_rate_bounds"]
         return min(max(rate, lo), hi)
+    if name == "other_income":
+        return 0.0
     if name == "shares_last":
         return _last(model, "shares_diluted", default=0.0)
     if name == "share_change":

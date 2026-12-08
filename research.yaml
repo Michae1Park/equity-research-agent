@@ -37,6 +37,8 @@ proposer:
   model: openai:Qwen/Qwen3.6-27B-FP8
   base_url: http://localhost:8001/v1
   budget: {max_calls: 10, max_context: 16000, max_tokens: 3000}
+  votes: 1                   # proposer runs; > 1 keeps a driver only when most runs move it the same way, at their median
+  events: false              # feed the events review (S2) into the proposer
 
 budgets:                     # spec §2.3 requirement 8: each LLM step's calls and tokens
   events: {max_calls: 8, max_context: 16000, max_tokens: 3000}   # S2, one run

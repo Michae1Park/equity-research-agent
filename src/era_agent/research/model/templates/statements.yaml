@@ -3,7 +3,7 @@
 # revenue and adj. EBITDA come from the template's build; SBC, D&A and capex hold their
 # same-quarter-last-year share of revenue (the trailing four quarters' where that is missing); GAAP operating income = adj. EBITDA − SBC − D&A
 # (other adjustments 0); tax = @tax_rate (trailing, bounded) on positive operating income;
-# interest and other non-operating items 0; shares follow the trailing quarterly change; OCF =
+# interest and other non-operating items @other_income (default 0); shares follow the trailing quarterly change; OCF =
 # NI + D&A + SBC (working capital 0, an exception); cash rolls with FCF less buybacks.
 #
 # kind: input (source: q:<metric> from XBRL quarters, kpi:<metric>[.<segment>] from releases),
@@ -28,8 +28,8 @@ lines:
   other_adjustments:  {kind: formula, expr: "adj_ebitda - sbc - d_and_a - operating_income",
                        unit: USD millions, statement: income, fy: sum,
                        label: other adjustments (adj. EBITDA bridge to operating income)}
-  income_tax:         {kind: input, source: "q:income_tax", unit: USD millions, statement: income, forecast: "max(operating_income, 0) * @tax_rate"}
-  net_income:         {kind: input, source: "q:net_income", unit: USD millions, statement: income, forecast: "operating_income - income_tax"}
+  income_tax:         {kind: input, source: "q:income_tax", unit: USD millions, statement: income, forecast: "max(operating_income + @other_income, 0) * @tax_rate"}
+  net_income:         {kind: input, source: "q:net_income", unit: USD millions, statement: income, forecast: "operating_income + @other_income - income_tax"}
   tax_rate:           {kind: formula, expr: "income_tax / (net_income + income_tax)",
                        unit: fraction, statement: income, label: effective tax rate}
   shares_diluted:     {kind: input, source: "q:shares_diluted", unit: count millions,
