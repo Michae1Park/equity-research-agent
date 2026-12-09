@@ -264,6 +264,8 @@ def test_the_research_prompt_puts_the_burden_of_proof_on_changes():
     text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
     assert "The model is your prior" in text and "Leaving the model unchanged is a valid answer" in text
     assert "the typical margin (the median, not the largest)" in text
+    assert "shorter than 4 quarters is not one either" in text
+    assert "does not by itself carry into GAAP EPS" in text
 
 
 def test_proposed_changes_may_cite_driver_ids_in_the_format_the_review_gives(toolboxes):
