@@ -97,6 +97,16 @@ LABELS = re.compile(r"\[\d+\]|\b(?=\w*[A-Za-z])(?=\w*\d)\w+\b|\b(?:19|20)\d\d\b"
 MATCH_TOLERANCE = 0.005
 SMALL_COUNT = 100
 CHARS_PER_TOKEN = 3
+COMPACT_AT = 0.85
+COMPACT_SYSTEM = (
+    "You keep the working notes of an equity research analyst whose conversation is being compacted. "
+    "Merge the new transcript into the existing notes and return the full updated notes under exactly these "
+    "headings:\n## Question\n## Findings (each with its exact numbers and the ids that support it)\n"
+    "## Drivers examined (driver, current value, what the evidence says)\n## Scenarios run (version, changes, result)\n"
+    "## Open questions and next steps\nKeep every id and number exactly as written; drop nothing already in the "
+    "notes unless the transcript contradicts it. Do not answer the question.")
+COMPACTED = ("Earlier turns were compacted into these notes; the question above is unchanged. Tool results "
+             "summarised here are still valid evidence and their ids may be cited.\n\n{notes}")
 MIN_RESULT_CHARS = 400
 
 
@@ -133,6 +143,7 @@ class State(TypedDict):
     retried: bool
     reviewed: bool
     draft: str
+    notes: str
     reply: str
     stop: str
 
@@ -203,6 +214,7 @@ class Agent:
     prompt_set: str = DEFAULT_SET
     answer_spec: ToolSpec = field(default_factory=lambda: ANSWER_SPEC)
     review: bool = True
+    compact: bool = False
 
     def __post_init__(self):
         if self.toolbox.tool_set == "research" and self.answer_spec is ANSWER_SPEC:
@@ -231,6 +243,7 @@ class Agent:
                 "retried": False,
                 "reviewed": False,
                 "draft": "",
+                "notes": "",
                 "reply": "",
                 "stop": "",
             },
@@ -243,9 +256,11 @@ class Agent:
 
 
     def _used(self, state: State) -> int:
-        last = next((s for s in reversed(state["steps"]) if s.kind == "model"), None)
+        last = next((s for s in reversed(state["steps"]) if s.kind in ("model", "compact")), None)
         if last is None:
             return 0
+        if last.kind == "compact":
+            return sum(len(_render(m)) for m in state["messages"]) // CHARS_PER_TOKEN + len(self.system) // CHARS_PER_TOKEN
         since = 0
         for message in reversed(state["messages"]):
             since += len(json.dumps(message.get("tool_calls") or "", default=str)) + len(str(message.get("content") or ""))
@@ -253,7 +268,31 @@ class Agent:
                 break
         return last.input_tokens + since // CHARS_PER_TOKEN
 
+    def _compact(self, state: State) -> dict:
+        messages = state["messages"]
+        question = next(i for i, m in enumerate(messages) if m["role"] == "user"
+                        and str(m.get("content") or "").startswith("Question:"))
+        tail = max(i for i, m in enumerate(messages) if m["role"] == "assistant")
+        older = [m for m in messages[question + 1:tail]
+                 if not str(m.get("content") or "").startswith("Earlier turns were compacted")]
+        if not older:
+            return {}
+        transcript = "\n\n".join(_render(m) for m in older)
+        prompt = (f"Existing notes:\n{state['notes'] or '(none yet)'}\n\n"
+                  f"{messages[question]['content']}\n\nNew transcript to merge:\n{transcript}")
+        started = time.perf_counter()
+        response = self.model.complete([{"role": "user", "content": prompt}], system=COMPACT_SYSTEM,
+                                       max_tokens=self.max_tokens)
+        notes = response.text.strip() or state["notes"]
+        step = Step("compact", round(time.perf_counter() - started, 3), text=notes,
+                    input_tokens=response.input_tokens, output_tokens=response.output_tokens)
+        kept = [*messages[:question + 1], {"role": "user", "content": COMPACTED.format(notes=notes)},
+                *messages[tail:]]
+        return {"messages": kept, "notes": notes, "steps": state["steps"] + [step]}
+
     def _model(self, state: State) -> dict:
+        if self.compact and self._used(state) >= COMPACT_AT * self.max_context:
+            state = state | self._compact(state)
         over = (
             state["calls"] >= self.max_calls
             or state["turns"] >= self.max_turns - 1
@@ -282,6 +321,7 @@ class Agent:
         messages = messages + [response.message()]
         update = {
             "messages": messages,
+            "notes": state.get("notes", ""),
             "steps": state["steps"] + [step],
             "turns": state["turns"] + 1,
             "reply": response.text,
@@ -401,6 +441,13 @@ class Agent:
             messages[-1] = messages[-1] | {"content": messages[-1]["content"]
                                            + CALLS_LEFT.format(left=max(self.max_calls - calls, 0))}
         return {"messages": messages, "steps": steps, "calls": calls}
+
+
+def _render(message: dict) -> str:
+    calls = "".join(f"\n[call {c.name if hasattr(c, 'name') else c.get('name')} "
+                    f"{json.dumps(getattr(c, 'arguments', None) if hasattr(c, 'arguments') else c.get('arguments'), default=str)}]"
+                    for c in message.get("tool_calls") or [])
+    return f"{message['role']}: {message.get('content') or ''}{calls}"
 
 
 def parse_answer(text: str) -> dict:

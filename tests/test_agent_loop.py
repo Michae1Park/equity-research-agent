@@ -147,3 +147,18 @@ def test_hidden_reasoning_tokens_do_not_fill_the_context(tmp_path):
              "messages": [{"role": "assistant", "content": "", "tool_calls": []},
                           {"role": "tool", "content": "x" * 3000}]}
     assert run_agent._used(state) < 10500
+
+
+def test_past_the_compaction_mark_older_turns_become_anchored_notes(tmp_path):
+    big = {"op": "sum", "inputs": {"a": 1}}
+    replies = [[("calculator", big)], [("calculator", dict(big, inputs={"a": 2}))],
+               "## Question\nR&D\n## Findings\nR&D 34550 [model:x]", json.dumps(ANSWER)]
+    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True)
+    run_agent._used = lambda state: 19000 if sum(s.kind == "model" for s in state["steps"]) == 2 else 100
+    run = run_agent.run("What was Apple's R&D in fiscal 2025?")
+    compacted = model.seen[-1][0]
+    assert [s.kind for s in run.steps].count("compact") == 1
+    assert compacted[0]["content"].startswith("Question:")
+    assert "R&D 34550 [model:x]" in compacted[1]["content"]
+    assert compacted[2]["role"] == "assistant" and compacted[-1]["role"] == "tool"
+    assert run.stop == "answered"

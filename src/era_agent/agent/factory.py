@@ -12,7 +12,7 @@ from era_agent.retrieval.search import SubQuestionRetriever
 from era_agent.store import Store
 
 
-RESEARCH = {"thinking": True, "max_tokens": 8000}
+RESEARCH = {"thinking": True, "max_tokens": 8000, "max_context": 128000}
 
 
 def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dict):
@@ -46,7 +46,8 @@ def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dic
                      max_turns=agent_config["max_turns"],
                      max_tokens=research["max_tokens"] if deep else generation["max_tokens"],
                      result_chars=agent_config["result_chars"],
-                     max_context=agent_config["max_context"],
+                     max_context=research["max_context"] if deep else agent_config["max_context"],
+                     compact=deep,
                      prompt_set=agent_config.get("prompt_set", DEFAULT_SET))
 
     return agent
