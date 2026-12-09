@@ -45,6 +45,7 @@ class Response:
     stop_reason: str
     provider_content: list | None = None
     cost_usd: float = 0.0
+    reasoning: str = ""
 
     def message(self) -> dict:
         return {
@@ -248,6 +249,7 @@ class OpenAICompatibleModel:
             model=self.name,
             stop_reason=choice.finish_reason or "",
             cost_usd=latency * self.gpu_hourly_usd / 3600,
+            reasoning=_reasoning(choice.message),
         )
 
 
@@ -273,6 +275,12 @@ def _openai_messages(messages: list[dict]) -> list[dict]:
                 {"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]}
             )
     return result
+
+
+def _reasoning(message) -> str:
+    extra = getattr(message, "model_extra", None) or {}
+    return (getattr(message, "reasoning_content", None) or getattr(message, "reasoning", None)
+            or extra.get("reasoning_content") or extra.get("reasoning") or "")
 
 
 def strip_reasoning(text: str) -> str:
