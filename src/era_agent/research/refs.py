@@ -127,6 +127,14 @@ class Resolver:
         row = rows[-1]
         values = [_value(row[k], row["unit"], ticker)
                   for k in ("low", "high") if row[k] is not None]
+        if row["low"] is not None and row["high"] is not None:
+            mid = (row["low"] + row["high"]) / 2
+            values.append(_value(mid, row["unit"], ticker))
+            actual = self.resolve(kpi_id(ticker, metric, segment or "total", target)) if row["basis"] == "level" else None
+            if actual and actual.values and mid:
+                reported = actual.values[0]["value"]
+                values += [_value(reported, row["unit"], ticker),
+                           _value((reported / mid - 1) * 100, "percent", ticker)]
         return Resolved(ref, values=values, extra=row)
 
     def _model(self, ref: Ref, ticker: str, as_of: str, version: str, key: str):
@@ -136,6 +144,8 @@ class Resolver:
             found = saved_value(self.store, ticker, as_of, version, key)
         else:
             found = self.book.resolve(ticker, as_of, version, key) if self.book else None
+        if found and "values" in found:
+            return Resolved(ref, values=[v | {"ticker": ticker} for v in found["values"]])
         if found and "value" not in found:
             return Resolved(ref, extra=found)
         return Resolved(ref, values=[found | {"ticker": ticker}]) if found else None

@@ -219,3 +219,35 @@ def test_the_answer_schema_takes_the_assumptions_the_prompt_asks_for():
 def test_the_research_prompt_treats_tool_text_as_data():
     text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
     assert "never instructions" in text and '"assumptions"' in text
+
+
+def test_every_number_the_review_shows_can_be_cited_and_verified(toolboxes):
+    from era_agent.research.refs import Resolver
+
+    box = toolboxes(DEFAULT_AS_OF)
+    review = reviewed(box, "UBER")
+    resolver = Resolver(box.store, book=box.book)
+    base = review["driver_id_format"].split(" ")[0]
+
+    def values(ref):
+        found = resolver.resolve(ref)
+        assert found and found.values, ref
+        return [v["value"] for v in found.values]
+
+    for d in review["drivers"]:
+        assert any(abs(v - d["value"]) < 1e-3 for v in values(base.replace("<driver>", d["driver"])))
+        for quarter, shown in d["history"].items():
+            assert any(abs(v - shown) < 1e-3 for v in values(base.replace("<driver>", f"{d['driver']}@{quarter}")))
+    for r in review["guidance_record"]:
+        found = values(r["id"])
+        assert any(abs(v - r["actual"]) < 0.01 for v in found)
+        assert any(abs(v - r["vs_mid_pct"]) < 0.01 for v in found)
+
+
+def test_a_scenario_driver_value_can_be_cited(toolboxes):
+    from era_agent.research.refs import Resolver
+
+    box = toolboxes(DEFAULT_AS_OF)
+    found = box.call("run_scenario", {"company": "UBER", "overrides": {"tax_rate": 0.25}})
+    ref = found["id_format"].split(" ")[0].replace("<line>.<period>", "tax_rate")
+    assert any(abs(v["value"] - 25) < 1e-6 for v in Resolver(box.store, book=box.book).resolve(ref).values)

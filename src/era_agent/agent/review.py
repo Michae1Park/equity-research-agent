@@ -54,7 +54,9 @@ def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:
         if name not in {r["driver"] for r in rows}:
             rows.append({"driver": name, "value": rounded(m.assumptions[name], "fraction"),
                          "source": f"guidance {a.guide_id}", "bounds": None, "history": {}, "feeds": a.line})
-    return {"period": period, "year_ago": year_ago, "estimate": estimate, "drivers": rows,
+    return {"period": period, "year_ago": year_ago, "estimate": estimate,
+            "driver_id_format": f"model:{ticker}:{book.as_of}:base:<driver> (history: <driver>@<quarter>)",
+            "drivers": rows,
             "guidance": _guidance(book, ticker, m, period, shown), "guidance_record": _record(book, ticker),
             "last_quarter": _last_quarter(book, ticker, m)}
 

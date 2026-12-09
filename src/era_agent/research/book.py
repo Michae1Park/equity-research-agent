@@ -82,8 +82,11 @@ class Book:
             found = variance(self, ticker, version[4:]).get("bridge") or {}
             return {"value": found[key], "unit": "USD millions"} if found.get(key) is not None \
                 else None
-        line, _, period = key.rpartition(".")
         model = self.model(ticker, version)
+        driver, _, quarter = key.partition("@")
+        if model is not None and driver in model.assumptions:
+            return driver_value(model, driver, quarter)
+        line, _, period = key.rpartition(".")
         if model is None or not any(x.name == line for x in model.lines):
             return None
         value, unit = model.value(line, period), model.line(line).unit
@@ -92,6 +95,19 @@ class Book:
         if unit == "fraction":
             return {"value": value * 100, "unit": "percent"}
         return {"value": value, "unit": unit}
+
+
+def driver_value(model, driver: str, quarter: str) -> dict | None:
+    from era_agent.research.propose import _driver_history
+
+    if quarter:
+        history = dict(zip(model.history[-8:], _driver_history(model, driver)))
+        value = history.get(quarter)
+    else:
+        value = model.assumptions[driver]
+    if value is None:
+        return None
+    return {"values": [{"value": value, "unit": ""}, {"value": value * 100, "unit": "percent"}]}
 
 
 SAVED_VERSION = re.compile(r"v\d+")
