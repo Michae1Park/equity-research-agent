@@ -194,3 +194,12 @@ def test_every_metric_the_financials_spec_names_exists(toolboxes):
     for metric in named:
         found = box.call("financials", {"company": "UBER", "metric": metric})
         assert "error" not in found, (metric, found)
+
+
+def test_full_year_scenarios_need_no_period(toolboxes):
+    from era_agent.agent.tools import RESEARCH_SPECS, SPECS
+
+    spec = RESEARCH_SPECS.get("run_scenario") or SPECS["run_scenario"]
+    assert "full-year" in spec.parameters["properties"]["period"]["description"].lower()
+    found = toolboxes(DEFAULT_AS_OF).call("run_scenario", {"company": "DASH", "deltas": {"take_rate.shift0": -0.005}})
+    assert "FY2027" in found["rows"][0] and found["price_target"]["scenario"] is not None

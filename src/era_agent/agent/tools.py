@@ -282,7 +282,9 @@ SPECS |= {
                     "required": ["name"]},
                     "description": "Up to 3 named scenarios, each with overrides or deltas; instead of the top-level ones"},
                 "period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q3",
-                           "description": "A forecast quarter to report too, e.g. 2026Q3"},
+                           "description": "Optional: one forecast quarter to report besides the full years, "
+                                          "e.g. 2026Q3. Full-year columns (FY2026, FY2027) are always returned; "
+                                          "leave this out for a full-year question."},
             },
             "required": ["company"],
         },
