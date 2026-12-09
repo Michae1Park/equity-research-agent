@@ -98,7 +98,8 @@ def test_model_review_gives_drivers_guidance_record_and_last_quarter(toolboxes):
     assert {"other_income", "tax_rate", "share_change"} <= set(drivers)
     assert drivers["other_income"]["history"] and drivers["cost_to_gb.shift0"]["source"].startswith("guidance")
     eps = next(r for r in found["estimate"] if r["line"] == "eps_diluted")
-    assert eps["formula"] == "net_income / shares_diluted" and eps["id"].endswith("eps_diluted.2026Q3")
+    assert eps["formula"] == "net_income / shares_diluted"
+    assert "gb_g_adj" in drivers and drivers["gb_g_adj"]["source"].startswith("guidance")
 
 
 def test_model_review_rejects_a_reported_quarter(toolboxes):
@@ -110,8 +111,13 @@ def test_several_scenarios_in_one_call_including_below_the_line(toolboxes):
     found = toolboxes(DEFAULT_AS_OF).call("run_scenario", {"company": "UBER", "period": "2026Q3", "scenarios": [
         {"name": "loss", "overrides": {"other_income": -1000}}, {"name": "tax", "deltas": {"tax_rate": 0.1}}]})
     loss, tax = found["scenarios"]
-    eps = next(r for r in loss["rows"] if r["line"] == "eps_diluted" and r["period"] == "2026Q3")
-    assert eps["scenario"] < eps["base"] and loss["version"] != tax["version"]
+    base, scenario = next(r for r in loss["rows"] if r["line"] == "eps_diluted")["2026Q3"]
+    assert scenario < base and loss["version"] != tax["version"]
+
+
+def test_scenarios_can_move_a_guidance_anchored_driver(toolboxes):
+    found = toolboxes(DEFAULT_AS_OF).call("run_scenario", {"company": "UBER", "deltas": {"gb_g_adj": -0.01}})
+    assert found["overrode_anchor"] == ["gb_g_adj"]
 
 
 def test_research_answer_schema_asks_for_a_view_and_ask_does_not():

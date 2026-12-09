@@ -5,6 +5,7 @@ from era_agent.research.propose import _driver_history, proposer_bounds
 ESTIMATE_LINES = ("volume", "trips", "gross_bookings", "take_rate", "revenue", "adj_ebitda", "adj_ebitda_margin",
                   "sbc", "d_and_a", "operating_income", "income_tax", "net_income", "shares_diluted", "eps_diluted")
 RECORD_PERIODS = 6
+ANCHOR_REACH = 0.1
 
 
 def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
@@ -12,6 +13,10 @@ def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
     settings = book.settings["forecast"]
     bounds = proposer_bounds(f.model, set(), tuple(settings["tax_rate_bounds"]))
     bounds["fade"] = tuple(settings["fade_bounds"])
+    for a in f.anchors:
+        value = f.model.assumptions.get(a.solve)
+        if value is not None and a.solve not in bounds:
+            bounds[a.solve] = (value - ANCHOR_REACH, value + ANCHOR_REACH)
     return bounds
 
 
@@ -32,8 +37,7 @@ def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:
         estimate.append({"line": name, "unit": unit_of(line.unit), "estimate": shown(value, line.unit),
                          "year_ago": shown(prior, line.unit),
                          "yoy_pct": rounded((value / prior - 1) * 100) if value and prior and line.unit != "fraction" else None,
-                         "formula": formula.text if formula else None,
-                         "id": book.ref(ticker, "base", name, period)})
+                         "formula": formula.text if formula else None})
     anchors = {a.solve: a for a in f.anchors}
     quarters = m.history[-8:]
     rows = []
@@ -86,8 +90,7 @@ def _record(book, ticker: str) -> list[dict]:
         mid = (r["low"] + r["high"]) / 2
         out.append({"period": r["target_period"], "metric": r["metric"], "low": r["low"], "high": r["high"],
                     "actual": round(actual, 2), "vs_mid_pct": round((actual / mid - 1) * 100, 2) if mid else None,
-                    "id": guide_id(ticker, r["metric"], r["segment"], r["target_period"]),
-                    "actual_id": found.ref.id})
+                    "id": guide_id(ticker, r["metric"], r["segment"], r["target_period"])})
     out.sort(key=lambda r: (r["metric"], r["period"]))
     by_metric: dict[str, list] = {}
     for r in out:
@@ -101,4 +104,7 @@ def _last_quarter(book, ticker: str, m) -> dict:
     found = variance(book, ticker, m.history[-1])
     if "error" in found:
         return found
-    return {k: found[k] for k in ("period", "estimate_as_of", "rows", "bridge") if k in found}
+    rows = [{k: r[k] for k in ("line", "estimate", "actual", "variance_pct")} for r in found["rows"]]
+    return {"period": found["period"], "estimate_as_of": found["estimate_as_of"], "rows": rows,
+            "bridge": found.get("bridge"),
+            "estimate_id_format": f"model:{ticker}:{found['estimate_as_of']}:base:<line>.<period>"}

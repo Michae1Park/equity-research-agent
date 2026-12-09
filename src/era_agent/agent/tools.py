@@ -817,13 +817,12 @@ class Toolbox:
         for line in ("revenue", "adj_ebitda", "net_income", "eps_diluted", "free_cash_flow"):
             if not any(x.name == line for x in model.lines):
                 continue
-            for y in columns:
-                rows.append({"line": line, "period": y, "base": _round(base.value(line, y)),
-                             "scenario": _round(model.value(line, y)),
-                             "id": self.book.ref(ticker, version, line, y),
-                             "base_id": self.book.ref(ticker, "base", line, y)})
+            rows.append({"line": line} | {y: [_round(base.value(line, y)), _round(model.value(line, y))]
+                                          for y in columns})
         return {
             "version": version,
+            "rows_are": "period: [base, scenario]",
+            "id_format": f"model:{ticker}:{self.book.as_of}:{version}:<line>.<period> (base: version base)",
             "changes": {k: _round(v, "fraction") for k, v in changes.items()},
             "clipped_to_bounds": clipped,
             "overrode_anchor": sorted(k for k in changes if k in {a.solve for a in f.anchors}),
