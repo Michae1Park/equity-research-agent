@@ -263,3 +263,4 @@ def test_the_review_labels_gaap_lines_and_below_the_line_drivers(toolboxes):
 def test_the_research_prompt_puts_the_burden_of_proof_on_changes():
     text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
     assert "The model is your prior" in text and "Leaving the model unchanged is a valid answer" in text
+    assert "the typical margin (the median, not the largest)" in text
