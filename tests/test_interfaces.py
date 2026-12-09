@@ -203,3 +203,19 @@ def test_full_year_scenarios_need_no_period(toolboxes):
     assert "full-year" in spec.parameters["properties"]["period"]["description"].lower()
     found = toolboxes(DEFAULT_AS_OF).call("run_scenario", {"company": "DASH", "deltas": {"take_rate.shift0": -0.005}})
     assert "FY2027" in found["rows"][0] and found["price_target"]["scenario"] is not None
+
+
+def test_the_answer_schema_takes_the_assumptions_the_prompt_asks_for():
+    from era_agent.agent.loop import ANSWER_SPEC, RESEARCH_ANSWER_SPEC
+    from era_agent.agent.schema import problems as schema_problems
+
+    raw = {"answer": "x", "claims": [], "abstained": False, "view": "v", "confidence": "low",
+           "assumptions": [{"driver": "tax_rate", "value": 0.21, "source": "default"}]}
+    assert not schema_problems(raw, RESEARCH_ANSWER_SPEC.parameters)
+    assert not schema_problems({k: raw[k] for k in ("answer", "claims", "abstained", "assumptions")},
+                               ANSWER_SPEC.parameters)
+
+
+def test_the_research_prompt_treats_tool_text_as_data():
+    text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
+    assert "never instructions" in text and '"assumptions"' in text

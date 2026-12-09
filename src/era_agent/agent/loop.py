@@ -63,6 +63,10 @@ ANSWER_SPEC = ToolSpec(
             "table": {"type": ["object", "null"]},
             "scope_notice": NULLABLE_STRING,
             "abstained": {"type": "boolean"},
+            "assumptions": {"type": "array", "items": {"type": "object", "properties": {
+                "driver": {"type": "string"}, "value": {"type": ["number", "null"]}, "source": NULLABLE_STRING},
+                "required": ["driver"]},
+                "description": "The model drivers behind the model numbers in the answer"},
         },
         "required": ["answer", "claims", "abstained"],
     }),
