@@ -130,3 +130,10 @@ def test_context_cap_follows_server_window():
     assert context_cap(model(200000), 180000, 4000) == 171000
     assert context_cap(model(None), 180000, 4000) == 180000
     assert context_cap(SimpleNamespace(), 20000, 4000) == 20000
+
+
+def test_a_failed_revision_after_review_keeps_the_reviewed_draft(tmp_path):
+    uncited = dict(ANSWER, answer=ANSWER["answer"] + " That is 12.5% of sales.")
+    run_agent, _ = agent(tmp_path, [[("xbrl_facts", XBRL)], json.dumps(uncited), "{}"])
+    run = run_agent.run("What was Apple's R&D in fiscal 2025?")
+    assert run.stop == "answered" and "12.5%" in run.answer["answer"] and not run.answer["format_error"]

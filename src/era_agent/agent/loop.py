@@ -132,6 +132,7 @@ class State(TypedDict):
     turns: int
     retried: bool
     reviewed: bool
+    draft: str
     reply: str
     stop: str
 
@@ -229,6 +230,7 @@ class Agent:
                 "turns": 0,
                 "retried": False,
                 "reviewed": False,
+                "draft": "",
                 "reply": "",
                 "stop": "",
             },
@@ -307,6 +309,8 @@ class Agent:
                          "not_run", "not run: the answer call ends the turn"))}
                     for c in response.tool_calls]
 
+        if found and state.get("draft"):
+            return update | {"reply": state["draft"], "stop": "answered"}
         if found:
             if not state["retried"] and not over:
                 content = (json.dumps(tool_error("bad_answer", "; ".join(map(str, found)), JSON_ONLY))
@@ -317,7 +321,8 @@ class Agent:
             if problems:
                 review = REVIEW.format(problems="\n".join(problems))
                 content = json.dumps(tool_error("answer_review", review)) if submitted else review
-                return update | {"messages": messages + back(content), "reviewed": True, "stop": "retry"}
+                return update | {"messages": messages + back(content), "reviewed": True,
+                                 "draft": update["reply"], "stop": "retry"}
         return update | {"stop": "budget" if over else "answered"}
 
     def _problems(self, raw: dict, state: State | None = None) -> list[str]:
