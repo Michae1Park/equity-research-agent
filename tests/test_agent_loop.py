@@ -259,3 +259,22 @@ def test_research_thinks_with_the_sampling_the_model_card_gives_for_thinking():
                                   top_p=RESEARCH["top_p"], top_k=RESEARCH["top_k"])
     assert model.temperature >= 0.6 and model.top_p == 0.95 and model._extra["top_k"] == 20
     assert model._extra["chat_template_kwargs"] == {"enable_thinking": True}
+
+
+def test_reasoning_goes_back_to_the_model_on_later_tool_turns():
+    from era_agent.models import ToolCall, _openai_messages
+
+    sent = _openai_messages([{"role": "user", "content": "q"},
+                             {"role": "assistant", "content": "", "reasoning": "check other income first",
+                              "tool_calls": [ToolCall("c1", "model_view", {})]},
+                             {"role": "tool", "tool_call_id": "c1", "content": "{}"}])
+    assert sent[1]["reasoning"] == "check other income first"
+
+
+def test_research_caps_thinking_with_a_budget_not_only_the_output_limit():
+    from era_agent.agent.factory import RESEARCH
+    from era_agent.models import OpenAICompatibleModel
+
+    model = OpenAICompatibleModel("m", thinking=True, thinking_budget=RESEARCH["thinking_budget"])
+    assert model._extra["thinking_token_budget"] < RESEARCH["max_tokens"]
+    assert "thinking_token_budget" not in OpenAICompatibleModel("m", thinking=False, thinking_budget=8000)._extra

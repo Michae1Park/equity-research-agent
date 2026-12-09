@@ -268,7 +268,8 @@ class Agent:
             return sum(len(_render(m)) for m in state["messages"]) // CHARS_PER_TOKEN + len(self.system) // CHARS_PER_TOKEN
         since = 0
         for message in reversed(state["messages"]):
-            since += len(json.dumps(message.get("tool_calls") or "", default=str)) + len(str(message.get("content") or ""))
+            since += (len(json.dumps(message.get("tool_calls") or "", default=str)) + len(str(message.get("content") or ""))
+                      + len(message.get("reasoning") or ""))
             if message["role"] == "assistant":
                 break
         return last.input_tokens + since // CHARS_PER_TOKEN

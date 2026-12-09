@@ -13,7 +13,7 @@ from era_agent.store import Store
 
 
 RESEARCH = {"thinking": True, "max_tokens": 16000, "max_context": 128000,
-            "temperature": 0.6, "top_p": 0.95, "top_k": 20}
+            "temperature": 0.6, "top_p": 0.95, "top_k": 20, "thinking_budget": 8000}
 
 
 def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dict):
@@ -21,7 +21,8 @@ def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dic
     model = get_model(generation["model"], base_url=generation["base_url"], thinking=generation.get("thinking", False))
     research = RESEARCH | (agent_config.get("research") or {})
     research_model = get_model(generation["model"], base_url=generation["base_url"], thinking=research["thinking"],
-                               temperature=research["temperature"], top_p=research["top_p"], top_k=research["top_k"])
+                               temperature=research["temperature"], top_p=research["top_p"], top_k=research["top_k"],
+                               thinking_budget=research["thinking_budget"])
     lock, search_lock = threading.Lock(), threading.Lock()
     books: dict[str, Book] = {}
 
