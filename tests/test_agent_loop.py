@@ -154,7 +154,7 @@ def test_past_the_compaction_mark_older_turns_become_anchored_notes(tmp_path):
     big = {"op": "sum", "inputs": {"a": 1}}
     replies = [[("calculator", big)], [("calculator", dict(big, inputs={"a": 2}))],
                "## Question\nR&D\n## Findings\nR&D 34550 [model:x]", json.dumps(ANSWER)]
-    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True)
+    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True, compact_share=0)
     run_agent._used = lambda state: 19000 if sum(s.kind == "model" for s in state["steps"]) == 2 else 100
     run = run_agent.run("What was Apple's R&D in fiscal 2025?")
     compacted = model.seen[-1][0]
@@ -166,7 +166,7 @@ def test_past_the_compaction_mark_older_turns_become_anchored_notes(tmp_path):
 
 
 def compacting(tmp_path, replies, compact_after=(2,), **kwargs):
-    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True, **kwargs)
+    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True, compact_share=0, **kwargs)
     run_agent._used = lambda state: (19000 if sum(s.kind == "model" for s in state["steps"]) in compact_after
                                      and state["steps"][-1].kind != "compact" else 100)
     return run_agent, model
@@ -278,3 +278,19 @@ def test_research_caps_thinking_with_a_budget_not_only_the_output_limit():
     model = OpenAICompatibleModel("m", thinking=True, thinking_budget=RESEARCH["thinking_budget"])
     assert model._extra["thinking_token_budget"] < RESEARCH["max_tokens"]
     assert "thinking_token_budget" not in OpenAICompatibleModel("m", thinking=False, thinking_budget=8000)._extra
+
+
+def test_compaction_does_not_rerun_when_it_would_free_too_little(tmp_path):
+    replies = [calc(1), calc(2), "## Findings\nx", calc(3), calc(4), json.dumps(ANSWER)]
+    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True)
+    run_agent._used = lambda state: 19000 if sum(s.kind == "model" for s in state["steps"]) >= 2 else 100
+    import era_agent.agent.loop as loop
+
+    real = loop._render
+    sizes = iter([30000, 30000, 10, 10, 10, 10])
+    loop._render = lambda m: "x" * next(sizes, 10)
+    try:
+        run = run_agent.run("q")
+    finally:
+        loop._render = real
+    assert [s.kind for s in run.steps].count("compact") == 1

@@ -102,6 +102,7 @@ MATCH_TOLERANCE = 0.005
 SMALL_COUNT = 100
 CHARS_PER_TOKEN = 3
 COMPACT_AT = 0.85
+MIN_COMPACT_SHARE = 0.25
 MAX_CUTS = 2
 CUT_OFF = ("Your last turn used all its output room on reasoning and did nothing. Reason briefly, then act: "
            "call a tool or the answer tool.")
@@ -223,6 +224,7 @@ class Agent:
     answer_spec: ToolSpec = field(default_factory=lambda: ANSWER_SPEC)
     review: bool = True
     compact: bool = False
+    compact_share: float = MIN_COMPACT_SHARE
 
     def __post_init__(self):
         if self.toolbox.tool_set == "research" and self.answer_spec is ANSWER_SPEC:
@@ -285,9 +287,9 @@ class Agent:
         tail = max(i for i, m in enumerate(messages) if m["role"] == "assistant")
         older = [m for m in messages[question + 1:tail]
                  if not str(m.get("content") or "").startswith("Earlier turns were compacted")]
-        if not older:
-            return {}
         transcript = "\n\n".join(_render(m) for m in older)
+        if len(transcript) // CHARS_PER_TOKEN < self.compact_share * self.max_context:
+            return {}
         prompt = (f"Existing notes:\n{state['notes'] or '(none yet)'}\n\n"
                   f"{messages[question]['content']}\n\nNew transcript to merge:\n{transcript}")
         started = time.perf_counter()
