@@ -1,6 +1,8 @@
 from era_agent.generation.verify import verify_claim
 from era_agent.store import Store
 
+JUDGMENT_FIELDS = ("view", "assumptions_at_risk", "proposed_changes", "would_change_my_mind", "confidence")
+
 
 def finalize(raw: dict, store: Store, sec=None, book=None) -> dict:
     claims = []
@@ -26,7 +28,7 @@ def finalize(raw: dict, store: Store, sec=None, book=None) -> dict:
         "abstained": bool(raw.get("abstained", False)),
         "unverified": [c["id"] for c in claims if c["status"] == "unverified"],
         "format_error": bool(raw.get("format_error")),
-    }
+    } | {k: raw[k] for k in JUDGMENT_FIELDS if k in raw}
 
 
 def _ids(value) -> list[str]:

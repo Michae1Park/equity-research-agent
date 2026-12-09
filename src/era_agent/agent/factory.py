@@ -12,9 +12,14 @@ from era_agent.retrieval.search import SubQuestionRetriever
 from era_agent.store import Store
 
 
+RESEARCH = {"thinking": True, "max_tokens": 8000}
+
+
 def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dict):
     base = SubQuestionRetriever.from_settings(Store(db), retrieval)
     model = get_model(generation["model"], base_url=generation["base_url"], thinking=generation.get("thinking", False))
+    research = RESEARCH | (agent_config.get("research") or {})
+    research_model = get_model(generation["model"], base_url=generation["base_url"], thinking=research["thinking"])
     lock, search_lock = threading.Lock(), threading.Lock()
     books: dict[str, Book] = {}
 
@@ -36,8 +41,10 @@ def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dic
                 return call(name, arguments)
 
         toolbox.call = locked
-        return Agent(model, toolbox, max_calls=agent_config["max_calls"],
-                     max_turns=agent_config["max_turns"], max_tokens=generation["max_tokens"],
+        deep = tool_set == "research"
+        return Agent(research_model if deep else model, toolbox, max_calls=agent_config["max_calls"],
+                     max_turns=agent_config["max_turns"],
+                     max_tokens=research["max_tokens"] if deep else generation["max_tokens"],
                      result_chars=agent_config["result_chars"],
                      max_context=agent_config["max_context"],
                      prompt_set=agent_config.get("prompt_set", DEFAULT_SET))

@@ -67,6 +67,25 @@ ANSWER_SPEC = ToolSpec(
         "required": ["answer", "claims", "abstained"],
     }),
 )
+IDS = {"type": "array", "items": {"type": "string"}, "description": "ids from tool results that support it"}
+RESEARCH_FIELDS = {
+    "view": {"type": "string", "description": "Your view and the reasoning behind it, citing claims as [1], [2]"},
+    "assumptions_at_risk": {"type": "array", "items": {"type": "object", "properties": {
+        "driver": {"type": "string"}, "current": {"type": ["number", "null"]}, "why": {"type": "string"},
+        "evidence": IDS}, "required": ["driver", "why", "evidence"]}},
+    "proposed_changes": {"type": "array", "items": {"type": "object", "properties": {
+        "driver": {"type": "string"}, "from": {"type": "number"}, "to": {"type": "number"},
+        "scenario_version": {"type": ["string", "null"]}, "why": {"type": "string"}, "evidence": IDS},
+        "required": ["driver", "from", "to", "why", "evidence"]}},
+    "would_change_my_mind": {"type": "string"},
+    "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+}
+RESEARCH_ANSWER_SPEC = ToolSpec(ANSWER, ANSWER_DOC, strict({
+    **ANSWER_SPEC.parameters,
+    "properties": {**ANSWER_SPEC.parameters["properties"], **RESEARCH_FIELDS},
+    "required": [*ANSWER_SPEC.parameters["required"], "view", "confidence"],
+}))
+CALLS_LEFT = " [tool calls left: {left}]"
 FORCE_ANSWER = {"type": "function", "function": {"name": ANSWER}}
 REPEATED = "You already made this exact call; its result is above. Use it, or answer."
 CONTEXT_FULL = " …(cut: the context is full; answer from what you have)"
@@ -185,6 +204,8 @@ class Agent:
     review: bool = True
 
     def __post_init__(self):
+        if self.toolbox.tool_set == "research" and self.answer_spec is ANSWER_SPEC:
+            self.answer_spec = RESEARCH_ANSWER_SPEC
         self.max_context = context_cap(self.model, self.max_context, self.max_tokens)
         self.system = build_system(self.toolbox, self.max_calls, self.prompt, self.prompt_set)
         graph = StateGraph(State)
@@ -292,24 +313,44 @@ class Agent:
                            if submitted else JSON_ONLY)
                 return update | {"messages": messages + back(content), "retried": True, "stop": "retry"}
         elif self.review and not over and not state["reviewed"]:
-            problems = self._problems(raw)
+            problems = self._problems(raw, state)
             if problems:
                 review = REVIEW.format(problems="\n".join(problems))
                 content = json.dumps(tool_error("answer_review", review)) if submitted else review
                 return update | {"messages": messages + back(content), "reviewed": True, "stop": "retry"}
         return update | {"stop": "budget" if over else "answered"}
 
-    def _problems(self, raw: dict) -> list[str]:
+    def _problems(self, raw: dict, state: State | None = None) -> list[str]:
         answer = finalize(raw, self.toolbox.store, self.toolbox.sec, self.toolbox.book)
         problems = [f"- Claim {c['id']} ({c['value']} {c['unit'] or ''}): {c['status_reason']}"
                     for c in answer["claims"] if c["status"] == "unverified"]
         claimed = [c for c in answer["claims"] if isinstance(c["value"], (int, float))]
-        for number in numbers_in(LABELS.sub(" ", answer["answer"])):
+        text = answer["answer"] + ("\n" + raw["view"] if isinstance(raw.get("view"), str) else "")
+        problems += self._unsupported(raw, state)
+        for number in numbers_in(LABELS.sub(" ", text)):
             if _plain_count(number):
                 continue
             if not any(_same_number(number, c) for c in claimed):
                 problems.append(f"- \"{number.span}\" in the answer has no claim with that value.")
         return problems
+
+    def _unsupported(self, raw: dict, state: State | None) -> list[str]:
+        if self.answer_spec is not RESEARCH_ANSWER_SPEC or state is None:
+            return []
+        seen = "\n".join(json.dumps(s.result, ensure_ascii=False, default=str)
+                         for s in state["steps"] if s.kind == "tool")
+        out = []
+        for field in ("assumptions_at_risk", "proposed_changes"):
+            for item in raw.get(field) or []:
+                if not isinstance(item, dict):
+                    continue
+                cited = [e for e in item.get("evidence") or [] if isinstance(e, str)]
+                if not cited:
+                    out.append(f"- {field} {item.get('driver')}: cite the ids that support it in \"evidence\".")
+                for e in cited:
+                    if e not in seen:
+                        out.append(f"- {field} {item.get('driver')}: \"{e}\" is not an id any tool returned.")
+        return out
 
     def _route(self, state: State) -> str:
         if state["stop"] == "retry":
@@ -351,6 +392,9 @@ class Agent:
                 content = content[: min(self.result_chars, fit)] + note
             room -= len(content)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+        if self.toolbox.tool_set == "research":
+            messages[-1] = messages[-1] | {"content": messages[-1]["content"]
+                                           + CALLS_LEFT.format(left=max(self.max_calls - calls, 0))}
         return {"messages": messages, "steps": steps, "calls": calls}
 
 

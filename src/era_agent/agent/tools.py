@@ -28,6 +28,8 @@ PERIODS = {
 }
 CALC_OPS = [*OPERATIONS, "sum"]
 MAX_ROWS = 40
+MAX_SCENARIOS = 3
+MAX_QUERIES = 3
 
 SPECS = {
     "search_filings": ToolSpec(
@@ -215,13 +217,30 @@ ASK_SPECS = {
     ),
 }
 
+RESEARCH_SPECS = {
+    "search_filings": ToolSpec(
+        "search_filings",
+        ASK_SPECS["search_filings"].description + " To look for several things at once (reasons, "
+        "risks, one-off items), add up to 2 more_queries: one call runs them all.",
+        {**ASK_SPECS["search_filings"].parameters,
+         "properties": {**ASK_SPECS["search_filings"].parameters["properties"],
+                        "more_queries": {"type": "array", "items": {"type": "string"},
+                                         "description": "Up to 2 more things to find in the same companies and periods"}}},
+    ),
+}
+
 SPECS |= {
     "model_view": ToolSpec(
         "model_view",
         "Our model of a company as of today: history and forecast (quarters and fiscal years) "
         "of its main lines, the assumptions behind the forecast (each driver's value, default "
-        "and whether guidance anchors it) and its exceptions. Cite a value by the id pattern "
-        "the result gives.",
+        "and whether guidance anchors it) and its exceptions. Give review_period (a forecast "
+        "quarter) to also get, in the same call, everything needed to question that quarter's "
+        "estimate: each line's estimate with its formula and the year-ago actual, every driver "
+        "you can change with its value, source, bounds and 8-quarter history (other_income, "
+        "tax_rate and share_change drive EPS below operating income), the company's guidance "
+        "for the quarter beside ours, its record of actuals against past guidance, and last "
+        "quarter's estimate vs. actual. Cite a value by the id pattern the result gives.",
         {
             "type": "object",
             "properties": {
@@ -230,6 +249,8 @@ SPECS |= {
                           "description": "Model lines (default: the main ones)"},
                 "periods": {**PERIODS, "description": "e.g. 2026Q3, FY2027 (default: recent "
                             "quarters, the forecast and its fiscal years)"},
+                "review_period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q3",
+                                  "description": "A forecast quarter to review in depth, e.g. 2026Q3"},
             },
             "required": ["company"],
         },
@@ -237,12 +258,13 @@ SPECS |= {
     "run_scenario": ToolSpec(
         "run_scenario",
         "Rerun a company's model with changed drivers: give each driver's new value, or a "
-        "change from the base (deltas). Returns the changed lines (2026E, 2027E), the price "
-        "target and rating against the base, with ids. An unknown driver returns the valid ones."
-        " Growth drivers (.g0) and take-rate or margin changes (.shift0) are fractions: a take "
-        "rate 50 bps lower is a delta of -0.005. Changing a driver that guidance anchors "
-        "replaces the anchor; overrode_anchor lists those, so say the scenario departs from "
-        "guidance.",
+        "change from the base (deltas). Returns the changed lines (2026E, 2027E, and the "
+        "quarter in period), the price target and rating against the base, with ids. To test "
+        "several views at once, give up to 3 named scenarios in one call. An unknown driver "
+        "returns the valid ones. Growth drivers (.g0), take-rate or margin changes (.shift0) and "
+        "tax_rate are fractions: a take rate 50 bps lower is a delta of -0.005; other_income is "
+        "USD millions per quarter. Changing a driver that guidance anchors replaces the anchor; "
+        "overrode_anchor lists those, so say the scenario departs from guidance.",
         {
             "type": "object",
             "properties": {
@@ -251,6 +273,15 @@ SPECS |= {
                               "description": "driver → new value"},
                 "deltas": {"type": "object", "additionalProperties": {"type": "number"},
                            "description": "driver → change from the base value"},
+                "scenarios": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"},
+                                   "overrides": {"type": "object", "additionalProperties": {"type": "number"}},
+                                   "deltas": {"type": "object", "additionalProperties": {"type": "number"}}},
+                    "required": ["name"]},
+                    "description": "Up to 3 named scenarios, each with overrides or deltas; instead of the top-level ones"},
+                "period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q3",
+                           "description": "A forecast quarter to report too, e.g. 2026Q3"},
             },
             "required": ["company"],
         },
@@ -376,7 +407,8 @@ class Toolbox:
 
     def _spec(self, name: str) -> ToolSpec:
         v4 = self.tool_set in ("ask", "research")
-        spec = (ASK_SPECS if v4 else {}).get(name) or SPECS[name]
+        spec = ((RESEARCH_SPECS if self.tool_set == "research" else {}).get(name)
+                or (ASK_SPECS if v4 else {}).get(name) or SPECS[name])
         return ToolSpec(spec.name, spec.description, strict(spec.parameters))
 
     @logged_tool
@@ -411,7 +443,23 @@ class Toolbox:
         k: int = 8,
         periods: list[str] | None = None,
         forms: list[str] | None = None,
+        more_queries: list[str] | None = None,
     ) -> dict:
+        if more_queries:
+            queries = [query, *more_queries[:MAX_QUERIES - 1]]
+            share = max(1, min(int(k), 16) // len(queries))
+            results = [self.search_filings(q, companies, fiscal_years, share, periods, forms) for q in queries]
+            failed = next((r for r in results if "error" in r), None)
+            if failed:
+                return failed
+            seen, chunks = set(), []
+            for r in results:
+                for c in r["chunks"]:
+                    key = c.get("chunk_id") or json.dumps(c, sort_keys=True)
+                    if key not in seen:
+                        seen.add(key)
+                        chunks.append(c | {"query": r["query"]})
+            return {"queries": queries, "searches": [s for r in results for s in r["searches"]], "chunks": chunks}
         if self.search is None:
             return {"error": "search is not available"}
         k = max(1, min(int(k), 16))
@@ -688,8 +736,16 @@ class Toolbox:
 
 
     def model_view(self, company: str, lines: list[str] | None = None,
-                   periods: list[str] | None = None) -> dict:
+                   periods: list[str] | None = None, review_period: str | None = None) -> dict:
         ticker = self._ticker(company)
+        if review_period:
+            from era_agent.agent.review import review
+
+            found = review(self.book, ticker, review_period, _shown, _unit, _round)
+            if "error" in found:
+                return found
+            return {"company": ticker, "as_of": self.book.as_of, "forecast_from": self.book.base(ticker).model.forecast[0],
+                    "id_format": f"model:{ticker}:{self.book.as_of}:base:<line>.<period>"} | found
         f = self.book.base(ticker)
         m = f.model
         names = lines or _main_lines(m)
@@ -715,15 +771,25 @@ class Toolbox:
         }
 
     def run_scenario(self, company: str, overrides: dict | None = None,
-                     deltas: dict | None = None) -> dict:
-        from era_agent.research.model.graph import build
-        from era_agent.research.propose import proposable
-
+                     deltas: dict | None = None, scenarios: list[dict] | None = None,
+                     period: str | None = None) -> dict:
         ticker = self._ticker(company)
+        if scenarios:
+            if len(scenarios) > MAX_SCENARIOS:
+                return {"error": f"give at most {MAX_SCENARIOS} scenarios"}
+            return {"company": ticker, "scenarios": [
+                {"name": sc["name"]} | self._scenario(ticker, sc.get("overrides"), sc.get("deltas"), period)
+                for sc in scenarios]}
+        return {"company": ticker} | self._scenario(ticker, overrides, deltas, period)
+
+    def _scenario(self, ticker: str, overrides: dict | None, deltas: dict | None,
+                  period: str | None) -> dict:
+        from era_agent.agent.review import drivers
+        from era_agent.research.model.graph import build
+
         f = self.book.base(ticker)
         base = f.model
-        bounds = proposable(base, set()) | {
-            "fade": tuple(self.book.settings["forecast"]["fade_bounds"])}
+        bounds = drivers(self.book, ticker)
         changes = dict(overrides or {})
         for k, d in (deltas or {}).items():
             if k in base.assumptions:
@@ -734,6 +800,8 @@ class Toolbox:
         if bad or not changes:
             return {"error": f"unknown drivers {bad}" if bad else "give overrides or deltas",
                     "drivers": sorted(bounds)}
+        if period and period not in base.forecast:
+            return {"error": f"{period} is not a forecast quarter; the first is {base.forecast[0]}"}
         clipped = {}
         for k, v in changes.items():
             lo, hi = bounds[k]
@@ -744,16 +812,18 @@ class Toolbox:
                       base.assumptions | changes)
         version = self.book.add_scratch(model)
         val_base, val = self.book.valuation(ticker), self.book.valuation(ticker, version)
-        years = sorted({c for c in model.columns if c.startswith("FY")})[-2:]
+        columns = ([period] if period else []) + sorted({c for c in model.columns if c.startswith("FY")})[-2:]
         rows = []
-        for line in ("revenue", "adj_ebitda", "eps_diluted", "free_cash_flow"):
-            for y in years:
+        for line in ("revenue", "adj_ebitda", "net_income", "eps_diluted", "free_cash_flow"):
+            if not any(x.name == line for x in model.lines):
+                continue
+            for y in columns:
                 rows.append({"line": line, "period": y, "base": _round(base.value(line, y)),
                              "scenario": _round(model.value(line, y)),
                              "id": self.book.ref(ticker, version, line, y),
                              "base_id": self.book.ref(ticker, "base", line, y)})
         return {
-            "company": ticker, "version": version,
+            "version": version,
             "changes": {k: _round(v, "fraction") for k, v in changes.items()},
             "clipped_to_bounds": clipped,
             "overrode_anchor": sorted(k for k in changes if k in {a.solve for a in f.anchors}),

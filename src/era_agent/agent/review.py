@@ -1,0 +1,104 @@
+import re
+
+from era_agent.research.propose import _driver_history, proposer_bounds
+
+ESTIMATE_LINES = ("volume", "trips", "gross_bookings", "take_rate", "revenue", "adj_ebitda", "adj_ebitda_margin",
+                  "sbc", "d_and_a", "operating_income", "income_tax", "net_income", "shares_diluted", "eps_diluted")
+RECORD_PERIODS = 6
+
+
+def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
+    f = book.base(ticker)
+    settings = book.settings["forecast"]
+    bounds = proposer_bounds(f.model, set(), tuple(settings["tax_rate_bounds"]))
+    bounds["fade"] = tuple(settings["fade_bounds"])
+    return bounds
+
+
+def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:
+    f = book.base(ticker)
+    m = f.model
+    if period not in m.forecast:
+        return {"error": f"{period} is not a forecast quarter; the first is {m.forecast[0]}"}
+    year_ago = f"{int(period[:4]) - 1}{period[4:]}"
+    names = {x.name for x in m.lines}
+    estimate = []
+    for name in ESTIMATE_LINES:
+        if name not in names:
+            continue
+        line = m.line(name)
+        value, prior = m.value(name, period), m.value(name, year_ago)
+        formula = line.forecast_first if period == m.forecast[0] and line.forecast_first else line.forecast
+        estimate.append({"line": name, "unit": unit_of(line.unit), "estimate": shown(value, line.unit),
+                         "year_ago": shown(prior, line.unit),
+                         "yoy_pct": rounded((value / prior - 1) * 100) if value and prior and line.unit != "fraction" else None,
+                         "formula": formula.text if formula else None,
+                         "id": book.ref(ticker, "base", name, period)})
+    anchors = {a.solve: a for a in f.anchors}
+    quarters = m.history[-8:]
+    rows = []
+    for name, bound in sorted(drivers(book, ticker).items()):
+        if name not in m.assumptions:
+            continue
+        history = _driver_history(m, name) if name != "fade" else []
+        rows.append({"driver": name, "value": rounded(m.assumptions[name], "fraction"),
+                     "source": f"guidance {anchors[name].guide_id}" if name in anchors else "default",
+                     "bounds": [rounded(b, "fraction") for b in bound],
+                     "history": {q: rounded(v, "fraction") for q, v in zip(quarters, history) if v is not None},
+                     "feeds": re.sub(r"\.(g0|shift0)$", "", name)})
+    for name, a in anchors.items():
+        if name not in {r["driver"] for r in rows}:
+            rows.append({"driver": name, "value": rounded(m.assumptions[name], "fraction"),
+                         "source": f"guidance {a.guide_id}", "bounds": None, "history": {}, "feeds": a.line})
+    return {"period": period, "year_ago": year_ago, "estimate": estimate, "drivers": rows,
+            "guidance": _guidance(book, ticker, m, period, shown), "guidance_record": _record(book, ticker),
+            "last_quarter": _last_quarter(book, ticker, m)}
+
+
+def _guidance(book, ticker: str, m, period: str, shown) -> list[dict]:
+    from era_agent.research.refs import guide_id
+
+    out = []
+    names = {x.name for x in m.lines}
+    for r in book.store.guidance(ticker):
+        if r["target_period"] != period:
+            continue
+        ours = None
+        if r["basis"] == "level" and r["metric"] in names:
+            ours = shown(m.value(r["metric"], period), m.line(r["metric"]).unit)
+        out.append({"metric": r["metric"], "segment": r["segment"], "low": r["low"], "high": r["high"],
+                    "unit": r["unit"], "basis": r["basis"], "ours": ours,
+                    "id": guide_id(ticker, r["metric"], r["segment"], r["target_period"])})
+    return out
+
+
+def _record(book, ticker: str) -> list[dict]:
+    from era_agent.research.refs import Resolver, guide_id, kpi_id
+
+    resolver, out = Resolver(book.store), []
+    for r in book.store.guidance(ticker):
+        if r["basis"] != "level" or r["low"] is None or r["high"] is None:
+            continue
+        found = resolver.resolve(kpi_id(ticker, r["metric"], r["segment"], r["target_period"]))
+        if not found:
+            continue
+        actual = found.values[0]["value"]
+        mid = (r["low"] + r["high"]) / 2
+        out.append({"period": r["target_period"], "metric": r["metric"], "low": r["low"], "high": r["high"],
+                    "actual": round(actual, 2), "vs_mid_pct": round((actual / mid - 1) * 100, 2) if mid else None,
+                    "id": guide_id(ticker, r["metric"], r["segment"], r["target_period"]),
+                    "actual_id": found.ref.id})
+    out.sort(key=lambda r: (r["metric"], r["period"]))
+    by_metric: dict[str, list] = {}
+    for r in out:
+        by_metric.setdefault(r["metric"], []).append(r)
+    return [r for rows in by_metric.values() for r in rows[-RECORD_PERIODS:]]
+
+
+def _last_quarter(book, ticker: str, m) -> dict:
+    from era_agent.agent.tools import variance
+
+    found = variance(book, ticker, m.history[-1])
+    if "error" in found:
+        return found
+    return {k: found[k] for k in ("period", "estimate_as_of", "rows", "bridge") if k in found}

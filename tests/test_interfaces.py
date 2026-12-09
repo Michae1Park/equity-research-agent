@@ -89,3 +89,43 @@ def test_tool_example_matches_code(toolboxes, tool, example):
     real = toolboxes(example.get("as_of", DEFAULT_AS_OF)).call(tool, example["call"])
     assert "error" not in real, real
     assert not same_shape(shape(example["result"]), shape(real))
+
+
+def test_model_review_gives_drivers_guidance_record_and_last_quarter(toolboxes):
+    found = toolboxes(DEFAULT_AS_OF).call("model_view", {"company": "UBER", "review_period": "2026Q3"})
+    assert {"estimate", "drivers", "guidance", "guidance_record", "last_quarter"} <= set(found)
+    drivers = {d["driver"]: d for d in found["drivers"]}
+    assert {"other_income", "tax_rate", "share_change"} <= set(drivers)
+    assert drivers["other_income"]["history"] and drivers["cost_to_gb.shift0"]["source"].startswith("guidance")
+    eps = next(r for r in found["estimate"] if r["line"] == "eps_diluted")
+    assert eps["formula"] == "net_income / shares_diluted" and eps["id"].endswith("eps_diluted.2026Q3")
+
+
+def test_model_review_rejects_a_reported_quarter(toolboxes):
+    found = toolboxes(DEFAULT_AS_OF).call("model_view", {"company": "UBER", "review_period": "2026Q2"})
+    assert "error" in found and "2026Q3" in json.dumps(found)
+
+
+def test_several_scenarios_in_one_call_including_below_the_line(toolboxes):
+    found = toolboxes(DEFAULT_AS_OF).call("run_scenario", {"company": "UBER", "period": "2026Q3", "scenarios": [
+        {"name": "loss", "overrides": {"other_income": -1000}}, {"name": "tax", "deltas": {"tax_rate": 0.1}}]})
+    loss, tax = found["scenarios"]
+    eps = next(r for r in loss["rows"] if r["line"] == "eps_diluted" and r["period"] == "2026Q3")
+    assert eps["scenario"] < eps["base"] and loss["version"] != tax["version"]
+
+
+def test_research_answer_schema_asks_for_a_view_and_ask_does_not():
+    from era_agent.agent.loop import ANSWER_SPEC, RESEARCH_ANSWER_SPEC
+
+    assert {"view", "confidence"} <= set(RESEARCH_ANSWER_SPEC.parameters["required"])
+    assert "view" not in ANSWER_SPEC.parameters["properties"]
+
+
+def test_only_research_search_takes_more_queries(toolboxes):
+    from dataclasses import replace
+
+    research = toolboxes(DEFAULT_AS_OF)
+    ask = replace(research, tool_set="ask")
+    spec = {s.name: s for s in research.specs}["search_filings"]
+    assert "more_queries" in spec.parameters["properties"]
+    assert "more_queries" not in {s.name: s for s in ask.specs}["search_filings"].parameters["properties"]
