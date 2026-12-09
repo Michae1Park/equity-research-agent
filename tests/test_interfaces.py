@@ -293,7 +293,8 @@ def test_research_knows_the_outside_data_and_what_each_series_is():
     text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
     assert "- crosscheck:" in text and "Outside data:" in text
     described = SPECS["market_data"].description
-    assert all(f"{code} (" in described for code in ("DGS10", "DTWEXBGS", "RSFSDP", "CPIAUCSL", "UMCSENT"))
+    assert all(f"{code} (" in described for code in ("DGS10", "DTWEXBGS", "DEXUSUK", "RSFSDP", "CPIAUCSL", "UMCSENT"))
+    assert "DEXUSEU and DEXUSUK" in described
 
 
 @pytest.mark.parametrize("ticker", TICKERS)

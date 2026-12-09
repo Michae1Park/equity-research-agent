@@ -56,7 +56,7 @@ Window: **filings made from 2023-01-01 through the day before the as-of date**.
 | **DEF 14A** (EDGAR) | Annual proxy statement, text only (DEFC14A when contested) | First filed each year, 2023 to as-of; keyed to the fiscal year it reports on (FY2022 to FY2025; CART from FY2023) | Executive pay, equity plans and share requests: dilution context |
 | **Form 4** (EDGAR) | Insider transactions | 2023 to as-of | Dilution context |
 | **Daily prices** (Tiingo; internal use only, never published) | Daily close, adjusted close and volume per ticker, plus SPY | 2023 to as-of | Market cap, EV, beta, backtest prices |
-| **FRED / ALFRED** | 10-year Treasury (DGS10), CPI (CPIAUCSL), consumer sentiment (UMCSENT), USD index (DTWEXBGS), restaurant sales (RSFSDP); revised series use each value's first-published date | 2023 to as-of | Discount rate and demand inputs |
+| **FRED / ALFRED** | 10-year Treasury (DGS10), CPI (CPIAUCSL), consumer sentiment (UMCSENT), USD index (DTWEXBGS), EUR/USD (DEXUSEU), GBP/USD (DEXUSUK), restaurant sales (RSFSDP); revised series use each value's first-published date | 2023 to as-of | Discount rate and demand inputs |
 | **Damodaran** | Implied equity risk premium | Latest before as-of | DCF |
 | **BTS** | Monthly US airline passengers (publish date estimated as month end + 90 days) | 2023 to as-of | Travel forecast input and cross-check |
 | **NYC TLC** | Monthly high-volume for-hire trips per license (HV0003 Uber, HV0005 Lyft; ~2 months lag, NYC only) | 2023 to as-of | Uber and Lyft forecast input; Uber vs Lyft trip cross-check |
