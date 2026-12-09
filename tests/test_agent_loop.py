@@ -137,3 +137,13 @@ def test_a_failed_revision_after_review_keeps_the_reviewed_draft(tmp_path):
     run_agent, _ = agent(tmp_path, [[("xbrl_facts", XBRL)], json.dumps(uncited), "{}"])
     run = run_agent.run("What was Apple's R&D in fiscal 2025?")
     assert run.stop == "answered" and "12.5%" in run.answer["answer"] and not run.answer["format_error"]
+
+
+def test_hidden_reasoning_tokens_do_not_fill_the_context(tmp_path):
+    from era_agent.agent.loop import Step
+
+    run_agent, _ = agent(tmp_path, [], max_context=20000)
+    state = {"steps": [Step("model", 0.0, input_tokens=9000, output_tokens=8000)],
+             "messages": [{"role": "assistant", "content": "", "tool_calls": []},
+                          {"role": "tool", "content": "x" * 3000}]}
+    assert run_agent._used(state) < 10500

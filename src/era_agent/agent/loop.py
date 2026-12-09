@@ -248,10 +248,10 @@ class Agent:
             return 0
         since = 0
         for message in reversed(state["messages"]):
+            since += len(json.dumps(message.get("tool_calls") or "", default=str)) + len(str(message.get("content") or ""))
             if message["role"] == "assistant":
                 break
-            since += len(str(message.get("content") or ""))
-        return last.input_tokens + last.output_tokens + since // CHARS_PER_TOKEN
+        return last.input_tokens + since // CHARS_PER_TOKEN
 
     def _model(self, state: State) -> dict:
         over = (
