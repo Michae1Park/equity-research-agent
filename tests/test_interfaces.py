@@ -283,3 +283,12 @@ def test_proposed_changes_may_cite_driver_ids_in_the_format_the_review_gives(too
     made_up = {"proposed_changes": [{"driver": driver, "evidence": [f"{stem}:no_such_driver"]}]}
     assert Agent._unsupported(agent, cited, state) == []
     assert Agent._unsupported(agent, made_up, state)
+
+
+def test_research_knows_the_outside_data_and_what_each_series_is():
+    from era_agent.agent.tools import SPECS
+
+    text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
+    assert "- crosscheck:" in text and "Outside data:" in text
+    described = SPECS["market_data"].description
+    assert all(f"{code} (" in described for code in ("DGS10", "DTWEXBGS", "RSFSDP", "CPIAUCSL", "UMCSENT"))

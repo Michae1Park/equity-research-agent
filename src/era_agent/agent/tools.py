@@ -174,7 +174,10 @@ SPECS |= {
     "market_data": ToolSpec(
         "market_data",
         "Daily closing prices of a company's stock (or SPY), or a macro series: DGS10 (10-year "
-        "Treasury yield, percent), CPIAUCSL, DTWEXBGS, RSFSDP, UMCSENT. Gives the last close "
+        "Treasury yield, percent), DTWEXBGS (broad trade-weighted US dollar index; higher means a "
+        "stronger dollar), RSFSDP (US retail sales at food services and drinking places, USD "
+        "millions, monthly), CPIAUCSL (consumer price index, monthly), UMCSENT (University of "
+        "Michigan consumer sentiment, monthly). Gives the last close "
         "on or before each date asked for, or the series over a range. Cite a value by its id.",
         {
             "type": "object",
