@@ -10,6 +10,8 @@ METRICS_FILE = Path(__file__).with_name("metrics.yaml")
 MAX_GAP_USD = 1e6
 SPANS = {"Q": (85, 95), "H1": (178, 184), "9M": (270, 276), "FY": (360, 368)}
 CUMULATIVE = ("H1", "9M")
+BASIS_CHANGE = 0.03
+BASIS_EPISODE_DAYS = 400
 
 
 def metrics() -> dict[str, dict]:
@@ -64,13 +66,51 @@ def recast_years(store: Store, ticker: str, concepts: list[str]) -> set[int]:
     return years
 
 
-def _visible(store: Store, ticker: str, concepts: list[str]) -> dict[tuple, dict]:
+def basis_change(rows: list[dict], since: str = "") -> tuple[str, float] | None:
+    versions: dict[tuple, list[dict]] = {}
+    for r in rows:
+        if r["start"] is not None:
+            versions.setdefault((r["start"], r["end"]), []).append(r)
+    events = []
+    for (start, end), copies in versions.items():
+        copies.sort(key=lambda r: r["filed"])
+        for old, new in zip(copies, copies[1:]):
+            if new["filed"] >= since and old["value"] > 0 and new["value"] > 0 and abs(new["value"] / old["value"] - 1) >= BASIS_CHANGE:
+                events.append((new["filed"], _span(start, end) == "Q", end, new["value"] / old["value"]))
+    if not events:
+        return None
+    latest = max(e[0] for e in events)
+    episode = [e for e in events if (date.fromisoformat(latest) - date.fromisoformat(e[0])).days <= BASIS_EPISODE_DAYS]
+    _, _, _, ratio = max(episode, key=lambda e: (e[1], e[2], e[0]))
+    return min(e[0] for e in episode), ratio
+
+
+def reclassified_since(store: Store, ticker: str) -> str | None:
+    spec = metrics()["revenue"]
+    rows = [r for r in store.facts(ticker, spec.get("companies", {}).get(ticker, spec["concepts"]))
+            if r["source"] == "companyfacts"]
+    change = basis_change(rows)
+    return change and change[0]
+
+
+def _on_new_basis(latest: dict[tuple, dict], rows: list[dict], since: str) -> dict[tuple, dict]:
+    change = basis_change(rows, since)
+    if change is None:
+        return latest
+    since, ratio = change
+    return {k: (r if r["filed"] >= since else r | {"value": r["value"] * ratio, "basis": ratio})
+            for k, r in latest.items()}
+
+
+def _visible(store: Store, ticker: str, concepts: list[str], since: str | None = None) -> dict[tuple, dict]:
     by_concept = {}
     for concept in concepts:
         rows = [r for r in store.facts(ticker, [concept]) if r["source"] == "companyfacts"]
         by_concept[concept] = store.asof.latest(
             rows, key=lambda r: (r["start"], r["end"]), published=lambda r: r["filed"]
         )
+        if since:
+            by_concept[concept] = _on_new_basis(by_concept[concept], rows, since)
     chosen: dict[tuple, dict] = {}
     for year in sorted({int(end[:4]) for latest in by_concept.values() for _, end in latest}):
         for latest in by_concept.values():
@@ -112,14 +152,18 @@ def cumulative(store: Store, ticker: str, metric: str, spec: dict) -> list[Quart
     ]
 
 
-def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
+def derive(store: Store, ticker: str, metric: str, spec: dict,
+           reclassified: str | None = None) -> list[Quarter]:
     concepts = spec.get("companies", {}).get(ticker, spec["concepts"])
-    facts = _visible(store, ticker, concepts)
+    facts = _visible(store, ticker, concepts, reclassified if spec["kind"] == "flow" else None)
     restated = restated_periods(store, ticker, concepts)
     kind = spec["kind"]
     out: list[Quarter] = []
 
     def q(year, period, value, unit, derivation, rows):
+        estimated = sorted({r["basis"] for r in rows if "basis" in r})
+        if estimated:
+            derivation = f"{derivation}, basis_estimated x{estimated[-1]:.3f}"
         out.append(
             Quarter(
                 ticker,
@@ -148,7 +192,10 @@ def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
             q(year, "FY", p["FY"]["value"], unit, "direct", [p["FY"]])
         for n, (ytd, prior) in enumerate(((None, None), ("H1", "Q1"), ("9M", "H1")), start=1):
             name = f"Q{n}"
-            if name in p:
+            exact = _exact_from_newer(p, name)
+            if exact:
+                q(year, name, exact[0], unit, exact[1], exact[2])
+            elif name in p:
                 q(year, name, p[name]["value"], unit, "direct", [p[name]])
             elif kind == "flow" and ytd in p and prior in p:
                 q(
@@ -171,6 +218,17 @@ def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
         elif "Q4" in p:
             q(year, "Q4", p["Q4"]["value"], unit, "direct", [p["Q4"]])
     return out
+
+
+def _exact_from_newer(p: dict[str, dict], name: str) -> tuple[float, str, list[dict]] | None:
+    if name not in p or "basis" not in p[name]:
+        return None
+    routes = {"Q1": (("H1", "Q2"),), "Q2": (("H1", "Q1"),), "Q3": (("9M", "H1"),)}[name]
+    for total, part in routes:
+        if total in p and part in p and "basis" not in p[total] and "basis" not in p[part]:
+            return (p[total]["value"] - p[part]["value"], f"{total.lower()}_minus_{part.lower()}",
+                    [p[total], p[part]])
+    return None
 
 
 def checks(

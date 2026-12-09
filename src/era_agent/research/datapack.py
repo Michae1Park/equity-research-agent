@@ -1,6 +1,6 @@
 from dataclasses import asdict, dataclass
 
-from era_agent.facts.quarters import derive, metrics
+from era_agent.facts.quarters import derive, metrics, reclassified_since
 from era_agent.research.refs import kpi_id
 from era_agent.store import Store
 
@@ -22,6 +22,7 @@ class Point:
 def build(store: Store, ticker: str, sources: set[str]) -> dict[str, dict[str, Point]]:
     pack: dict[str, dict[str, Point]] = {}
     specs = metrics()
+    reclassified = reclassified_since(store, ticker)
     kpis = {}
     for row in store.kpis(ticker):
         kpis[(row["metric"], row["segment"], row["period"])] = row
@@ -29,7 +30,7 @@ def build(store: Store, ticker: str, sources: set[str]) -> dict[str, dict[str, P
         kind, _, key = source.partition(":")
         series: dict[str, Point] = {}
         if kind == "q":
-            for q in derive(store, ticker, key, specs[key]):
+            for q in derive(store, ticker, key, specs[key], reclassified):
                 period = f"FY{q.fiscal_year}" if q.period == "FY" else f"{q.fiscal_year}{q.period}"
                 millions = q.value / TO_MILLIONS.get(q.unit, 1)
                 unit = UNITS.get(q.unit, q.unit)
@@ -73,24 +74,23 @@ def _by_class(store: Store, ticker: str, concepts: list[str], series: dict) -> N
                                    f"sum of {len(facts)} class(es) of stock")
 
 
-def _splits(store: Store, ticker: str) -> list[float]:
-    facts = store.facts(ticker, [SPLIT], any_dims=True)
-    return sorted({f["value"] for f in facts if f["value"] > 1})
+def _splits(store: Store, ticker: str) -> list[tuple[float, str]]:
+    by_ratio: dict[float, list[dict]] = {}
+    for f in store.facts(ticker, [SPLIT], any_dims=True):
+        if f["value"] > 1:
+            by_ratio.setdefault(f["value"], []).append(f)
+    return sorted((ratio, max(max(f["end"] for f in facts), min(f["filed"] for f in facts)))
+                  for ratio, facts in by_ratio.items())
 
 
-def _split_basis(series: dict[str, Point], ratios: list[float], kind: str) -> None:
-    if not ratios or len(series) < 2:
-        return
-    latest = max(p.filed for p in series.values())
-    basis = sorted(p.value for p in series.values() if p.filed == latest)
-    reference = basis[len(basis) // 2]
-    for period, point in series.items():
-        for ratio in ratios:
-            scaled = point.value * ratio if kind == "shares" else point.value / ratio
-            if reference and abs(scaled / reference - 1) < abs(point.value / reference - 1) / 4:
-                series[period] = Point(scaled, point.unit, point.id, point.filed,
-                                       f"{point.derivation}, split_adjusted x{ratio:g}")
-                break
+def _split_basis(series: dict[str, Point], splits: list[tuple[float, str]], kind: str) -> None:
+    for period, point in list(series.items()):
+        for ratio, effective in splits:
+            if point.filed <= effective:
+                point = Point(point.value * ratio if kind == "shares" else point.value / ratio,
+                              point.unit, point.id, point.filed,
+                              f"{point.derivation}, split_adjusted x{ratio:g}")
+        series[period] = point
 
 
 def to_json(pack: dict[str, dict[str, Point]]) -> dict:

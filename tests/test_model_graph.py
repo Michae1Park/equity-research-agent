@@ -119,22 +119,26 @@ def test_missing_parts_skip_and_are_listed(templates):
     assert "gb_a missing in 2026Q1" in items and any("skipped 1" in i for i in items)
 
 
-def test_split_basis_follows_the_latest_filing():
+def test_split_basis_restates_filings_before_the_split():
     old, new = "2025-11-01", "2026-05-01"
     series = {"2025Q3": Point(33.0, "count millions", "a", old),
               "2025Q2": Point(815.0, "count millions", "b", new),
               "2026Q1": Point(794.0, "count millions", "c", new)}
-    datapack._split_basis(series, [25.0], "shares")
+    datapack._split_basis(series, [(25.0, "2026-04-02")], "shares")
     assert series["2025Q3"].value == 825.0 and "split_adjusted x25" in series["2025Q3"].derivation
     assert series["2026Q1"].value == 794.0
     eps = {"2025Q3": Point(84.0, "USD per share", "a", old),
            "2026Q1": Point(1.36, "USD per share", "c", new)}
-    datapack._split_basis(eps, [25.0], "per_share")
+    datapack._split_basis(eps, [(25.0, "2026-04-02")], "per_share")
     assert eps["2025Q3"].value == pytest.approx(3.36)
-    before = {"2025Q3": Point(33.0, "count millions", "a", old),
-              "2025Q2": Point(32.6, "count millions", "b", old)}
-    datapack._split_basis(before, [25.0], "shares")
-    assert before["2025Q3"].value == 33.0
+
+
+def test_announced_split_restates_all_history_before_it_takes_effect():
+    announced = {"2025Q3": Point(84.0, "USD per share", "a", "2025-11-01"),
+                 "FY2020": Point(1.44, "USD per share", "b", "2023-02-17")}
+    datapack._split_basis(announced, [(25.0, "2026-02-18")], "per_share")
+    assert announced["2025Q3"].value == pytest.approx(3.36)
+    assert announced["FY2020"].value == pytest.approx(0.0576)
 
 
 def test_template_errors(templates, tmp_path):
