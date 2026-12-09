@@ -144,3 +144,53 @@ def test_research_search_drops_whole_chunks_to_fit():
     fitted = _fit(found, limit=10000)
     assert len(json.dumps(fitted)) <= 10000 and fitted["dropped_chunks"] == 8 - len(fitted["chunks"])
     assert all(c["text"] == "x" * 3000 for c in fitted["chunks"])
+
+
+TICKERS = ["ABNB", "BKNG", "CART", "DASH", "EXPE", "LYFT", "TRIP", "UBER"]
+REVIEW_CHARS = 12000
+
+
+def reviewed(box, ticker: str) -> dict:
+    period = box.call("model_view", {"company": ticker})["forecast_from"]
+    return box.call("model_view", {"company": ticker, "review_period": period})
+
+
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_every_reviewed_driver_can_be_moved_in_a_scenario(toolboxes, ticker):
+    box = toolboxes(DEFAULT_AS_OF)
+    review = reviewed(box, ticker)
+    assert "error" not in review, review
+    period = review["period"]
+    names = [d["driver"] for d in review["drivers"]]
+    for name in names:
+        found = box.call("run_scenario", {"company": ticker, "period": period, "deltas": {name: 0.0}})
+        assert "error" not in found, (name, found)
+
+
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_the_review_stays_small_enough_to_leave_room_for_reasoning(toolboxes, ticker):
+    review = reviewed(toolboxes(DEFAULT_AS_OF), ticker)
+    assert len(json.dumps(review, ensure_ascii=False)) < REVIEW_CHARS
+
+
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_backtest_drivers_match_what_the_review_shows(toolboxes, ticker):
+    from era_agent.agent.review import drivers
+
+    box = toolboxes(DEFAULT_AS_OF)
+    review = reviewed(box, ticker)
+    assert {d["driver"] for d in review["drivers"]} <= set(drivers(box.book, ticker))
+
+
+def test_every_metric_the_financials_spec_names_exists(toolboxes):
+    from era_agent.agent.tools import RESEARCH_SPECS, SPECS
+
+    box = toolboxes(DEFAULT_AS_OF)
+    spec = (RESEARCH_SPECS.get("financials") or SPECS["financials"])
+    text = json.dumps(spec.parameters if hasattr(spec, "parameters") else spec)
+    named = set(re.findall(r"\b(revenue|net_income|operating_income|eps_diluted|diluted_eps|operating_cash_flow|"
+                           r"free_cash_flow|adj_ebitda)\b", text))
+    assert "diluted_eps" not in named
+    for metric in named:
+        found = box.call("financials", {"company": "UBER", "metric": metric})
+        assert "error" not in found, (metric, found)

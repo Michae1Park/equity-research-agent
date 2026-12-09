@@ -162,3 +162,75 @@ def test_past_the_compaction_mark_older_turns_become_anchored_notes(tmp_path):
     assert "R&D 34550 [model:x]" in compacted[1]["content"]
     assert compacted[2]["role"] == "assistant" and compacted[-1]["role"] == "tool"
     assert run.stop == "answered"
+
+
+def compacting(tmp_path, replies, compact_after=(2,), **kwargs):
+    run_agent, model = agent(tmp_path, replies, max_context=20000, compact=True, **kwargs)
+    run_agent._used = lambda state: (19000 if sum(s.kind == "model" for s in state["steps"]) in compact_after
+                                     and state["steps"][-1].kind != "compact" else 100)
+    return run_agent, model
+
+
+def calc(a):
+    return [("calculator", {"op": "sum", "inputs": {"a": a}})]
+
+
+def test_kept_turns_never_start_with_an_orphan_tool_result(tmp_path):
+    run_agent, model = compacting(tmp_path, [calc(1), calc(2), "## Findings\nx", json.dumps(ANSWER)])
+    run_agent.run("q")
+    sent = model.seen[-1][0]
+    for i, m in enumerate(sent):
+        if m["role"] == "tool":
+            assert any(p["role"] == "assistant" and p.get("tool_calls") for p in sent[:i])
+    assert sent[2]["role"] == "assistant" and sent[2]["tool_calls"]
+
+
+def test_empty_compaction_notes_keep_the_earlier_notes(tmp_path):
+    replies = [calc(1), calc(2), "## Findings\nfirst 41 [model:a]", calc(3), "", json.dumps(ANSWER)]
+    run_agent, model = compacting(tmp_path, replies, compact_after=(2, 3))
+    run = run_agent.run("q")
+    assert [s.kind for s in run.steps].count("compact") == 2
+    assert "first 41 [model:a]" in model.seen[-1][0][1]["content"]
+
+
+def test_a_second_compaction_merges_into_the_notes_not_the_old_notes_message(tmp_path):
+    replies = [calc(1), calc(2), "## Findings\nfirst", calc(3), "## Findings\nfirst\nsecond", json.dumps(ANSWER)]
+    run_agent, model = compacting(tmp_path, replies, compact_after=(2, 3))
+    run_agent.run("q")
+    second_prompt = model.seen[4][0][0]["content"]
+    assert second_prompt.startswith("Existing notes:\n## Findings\nfirst")
+    assert "Earlier turns were compacted" not in second_prompt.split("New transcript to merge:")[1]
+    sent = model.seen[-1][0]
+    assert sum("Earlier turns were compacted" in str(m.get("content")) for m in sent) == 1
+
+
+def test_ids_from_compacted_results_can_still_be_cited(tmp_path):
+    from era_agent.agent.loop import RESEARCH_ANSWER_SPEC
+
+    run_agent, model = compacting(tmp_path, [[("xbrl_facts", XBRL)], calc(2), "## Findings\nR&D", json.dumps(ANSWER)])
+    run = run_agent.run("q")
+    assert FACT not in json.dumps([m.get("content") for m in model.seen[-1][0]][2:-2])
+    run_agent.answer_spec = RESEARCH_ANSWER_SPEC
+    cited = {"proposed_changes": [{"driver": "x", "evidence": [FACT]}]}
+    made_up = {"proposed_changes": [{"driver": "x", "evidence": ["model:none"]}]}
+    assert not run_agent._unsupported(cited, {"steps": run.steps})
+    assert run_agent._unsupported(made_up, {"steps": run.steps})
+
+
+def test_agents_without_compaction_never_compact(tmp_path):
+    run_agent, model = agent(tmp_path, [calc(1), calc(2), json.dumps(ANSWER)], max_context=20000)
+    run_agent._used = lambda state: 19000 if len(state["steps"]) > 2 else 100
+    run = run_agent.run("q")
+    assert "compact" not in [s.kind for s in run.steps]
+
+
+def test_research_context_follows_the_served_window():
+    from era_agent.agent.factory import RESEARCH
+    from era_agent.agent.loop import context_cap
+
+    class Served:
+        def context_window(self):
+            return 118784
+
+    assert context_cap(Served(), RESEARCH["max_context"], RESEARCH["max_tokens"]) == 118784 - 8000 - 118784 // 8
+    assert context_cap(Served(), 20000, 4000) == 20000
