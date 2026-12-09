@@ -168,6 +168,8 @@ class OpenAICompatibleModel:
     base_url: str = "http://localhost:8001/v1"
     thinking: bool | None = None
     temperature: float = 0.0
+    top_p: float | None = None
+    top_k: int | None = None
     name: str = field(init=False)
 
     def __post_init__(self):
@@ -184,7 +186,7 @@ class OpenAICompatibleModel:
             {"chat_template_kwargs": {"enable_thinking": self.thinking}}
             if self.thinking is not None
             else {}
-        )
+        ) | ({"top_k": self.top_k} if self.top_k else {})
 
     def context_window(self) -> int | None:
         if not hasattr(self, "_window"):
@@ -223,6 +225,7 @@ class OpenAICompatibleModel:
             messages=chat,
             max_tokens=max_tokens,
             temperature=self.temperature,
+            **({"top_p": self.top_p} if self.top_p else {}),
             extra_body=self._extra or None,
             **kwargs,
         )
@@ -287,12 +290,14 @@ def get_model(
     base_url: str = "http://localhost:8001/v1",
     thinking: bool | None = None,
     temperature: float = 0.0,
+    top_p: float | None = None,
+    top_k: int | None = None,
 ) -> Model:
     provider, _, model = spec.partition(":")
     if provider == "anthropic":
         return AnthropicModel(model)
     if provider == "openai":
-        return OpenAICompatibleModel(model, gpu_hourly_usd, base_url, thinking, temperature)
+        return OpenAICompatibleModel(model, gpu_hourly_usd, base_url, thinking, temperature, top_p, top_k)
     raise ValueError(f"Unknown model spec {spec!r} (use anthropic:<id> or openai:<model>)")
 
 

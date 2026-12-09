@@ -249,3 +249,13 @@ def test_a_turn_cut_off_while_reasoning_is_nudged_without_using_the_format_retry
 def test_repeated_cut_offs_end_as_truncated_not_answered(tmp_path):
     run_agent, _ = agent(tmp_path, [[("xbrl_facts", XBRL)], None, None, None])
     assert run_agent.run("q").stop == "truncated"
+
+
+def test_research_thinks_with_the_sampling_the_model_card_gives_for_thinking():
+    from era_agent.agent.factory import RESEARCH
+    from era_agent.models import OpenAICompatibleModel
+
+    model = OpenAICompatibleModel("m", thinking=True, temperature=RESEARCH["temperature"],
+                                  top_p=RESEARCH["top_p"], top_k=RESEARCH["top_k"])
+    assert model.temperature >= 0.6 and model.top_p == 0.95 and model._extra["top_k"] == 20
+    assert model._extra["chat_template_kwargs"] == {"enable_thinking": True}
