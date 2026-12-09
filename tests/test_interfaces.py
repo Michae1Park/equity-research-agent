@@ -135,3 +135,12 @@ def test_only_research_search_takes_more_queries(toolboxes):
     spec = {s.name: s for s in research.specs}["search_filings"]
     assert "more_queries" in spec.parameters["properties"]
     assert "more_queries" not in {s.name: s for s in ask.specs}["search_filings"].parameters["properties"]
+
+
+def test_research_search_drops_whole_chunks_to_fit():
+    from era_agent.agent.tools import _fit
+
+    found = {"query": "q", "searches": [], "chunks": [{"chunk_id": str(i), "text": "x" * 3000} for i in range(8)]}
+    fitted = _fit(found, limit=10000)
+    assert len(json.dumps(fitted)) <= 10000 and fitted["dropped_chunks"] == 8 - len(fitted["chunks"])
+    assert all(c["text"] == "x" * 3000 for c in fitted["chunks"])

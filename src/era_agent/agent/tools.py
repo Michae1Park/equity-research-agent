@@ -30,6 +30,7 @@ CALC_OPS = [*OPERATIONS, "sum"]
 MAX_ROWS = 40
 MAX_SCENARIOS = 3
 MAX_QUERIES = 3
+SEARCH_CHARS = 14000
 
 SPECS = {
     "search_filings": ToolSpec(
@@ -110,7 +111,7 @@ SPECS |= {
     "financials": ToolSpec(
         "financials",
         "Reported financial lines of a company by quarter and full year, from its XBRL "
-        "filings: revenue, net_income, operating_income, diluted_eps, operating_cash_flow and "
+        "filings: revenue, net_income, operating_income, eps_diluted, operating_cash_flow and "
         "the others listed on an unknown metric. A quarter the filings don't report on its own "
         "(usually Q4) comes with the cumulative figures to compute it from (FY, 9M, H1). Values "
         "in USD (per share: USD/shares). Cite a value by its id.",
@@ -459,7 +460,7 @@ class Toolbox:
                     if key not in seen:
                         seen.add(key)
                         chunks.append(c | {"query": r["query"]})
-            return {"queries": queries, "searches": [s for r in results for s in r["searches"]], "chunks": chunks}
+            return _fit({"queries": queries, "searches": [s for r in results for s in r["searches"]], "chunks": chunks})
         if self.search is None:
             return {"error": "search is not available"}
         k = max(1, min(int(k), 16))
@@ -481,7 +482,8 @@ class Toolbox:
             for p in periods or []:
                 period_parts(p)
             result = self.search.search(query, k, tickers, None, periods or None, forms or None)
-            return {
+            fit = _fit if self.tool_set == "research" else (lambda found: found)
+            return fit({
                 "query": query,
                 "searches": [
                     {"query": s.query, "company": s.ticker}
@@ -489,7 +491,7 @@ class Toolbox:
                     for s in result.searches
                 ],
                 "chunks": [ask_chunk_view(c) for c in result.chunks],
-            }
+            })
         result = self.search.search(query, k, tickers, years)
         return {
             "query": query,
@@ -1032,6 +1034,14 @@ def chunk_view(chunk: ChunkRecord) -> dict:
         "printed_pages": chunk.printed_pages,
         "text": chunk.text,
     }
+
+
+def _fit(found: dict, limit: int = SEARCH_CHARS) -> dict:
+    chunks = list(found["chunks"])
+    while len(chunks) > 1 and len(json.dumps(found | {"chunks": chunks}, ensure_ascii=False)) > limit:
+        chunks.pop()
+    dropped = len(found["chunks"]) - len(chunks)
+    return found | {"chunks": chunks} | ({"dropped_chunks": dropped} if dropped else {})
 
 
 def ask_chunk_view(chunk: ChunkRecord) -> dict:
