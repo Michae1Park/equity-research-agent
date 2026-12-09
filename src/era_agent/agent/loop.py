@@ -98,6 +98,9 @@ MATCH_TOLERANCE = 0.005
 SMALL_COUNT = 100
 CHARS_PER_TOKEN = 3
 COMPACT_AT = 0.85
+MAX_CUTS = 2
+CUT_OFF = ("Your last turn used all its output room on reasoning and did nothing. Reason briefly, then act: "
+           "call a tool or the answer tool.")
 COMPACT_SYSTEM = (
     "You keep the working notes of an equity research analyst whose conversation is being compacted. "
     "Merge the new transcript into the existing notes and return the full updated notes under exactly these "
@@ -143,6 +146,7 @@ class State(TypedDict):
     retried: bool
     reviewed: bool
     draft: str
+    cuts: int
     notes: str
     reply: str
     stop: str
@@ -243,6 +247,7 @@ class Agent:
                 "retried": False,
                 "reviewed": False,
                 "draft": "",
+                "cuts": 0,
                 "notes": "",
                 "reply": "",
                 "stop": "",
@@ -330,6 +335,13 @@ class Agent:
         submitted = next((c for c in response.tool_calls if c.name == ANSWER), None)
         if response.tool_calls and not submitted and not over:
             return update
+        if response.stop_reason == "length" and not response.tool_calls and not response.text.strip():
+            if state.get("cuts", 0) < MAX_CUTS:
+                return update | {"messages": messages + [{"role": "user", "content": CUT_OFF}],
+                                 "cuts": state.get("cuts", 0) + 1, "stop": "retry"}
+            if state.get("draft"):
+                return update | {"reply": state["draft"], "stop": "answered"}
+            return update | {"stop": "truncated"}
         if submitted:
             step.name, step.arguments = ANSWER, submitted.arguments
             raw = submitted.arguments if isinstance(submitted.arguments, dict) else {}

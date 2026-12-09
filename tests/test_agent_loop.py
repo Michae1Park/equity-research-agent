@@ -36,7 +36,8 @@ class Scripted:
             if isinstance(reply, list)
             else []
         )
-        return Response(reply if isinstance(reply, str) else "", calls, 10, 5, 0.0, "s", "stop")
+        return Response(reply if isinstance(reply, str) else "", calls, 10, 5, 0.0, "s",
+                        "length" if reply is None else "stop")
 
 
 def agent(tmp_path, replies, **kwargs) -> tuple[Agent, Scripted]:
@@ -232,5 +233,19 @@ def test_research_context_follows_the_served_window():
         def context_window(self):
             return 118784
 
-    assert context_cap(Served(), RESEARCH["max_context"], RESEARCH["max_tokens"]) == 118784 - 8000 - 118784 // 8
+    assert context_cap(Served(), RESEARCH["max_context"], RESEARCH["max_tokens"]) == 118784 - RESEARCH["max_tokens"] - 118784 // 8
     assert context_cap(Served(), 20000, 4000) == 20000
+
+
+def test_a_turn_cut_off_while_reasoning_is_nudged_without_using_the_format_retry(tmp_path):
+    from era_agent.agent.loop import CUT_OFF
+
+    run_agent, model = agent(tmp_path, [[("xbrl_facts", XBRL)], None, "not json", json.dumps(ANSWER)])
+    run = run_agent.run("q")
+    assert model.seen[2][0][-1]["content"] == CUT_OFF
+    assert run.stop == "answered" and run.answer["claims"][0]["status"] == "verified"
+
+
+def test_repeated_cut_offs_end_as_truncated_not_answered(tmp_path):
+    run_agent, _ = agent(tmp_path, [[("xbrl_facts", XBRL)], None, None, None])
+    assert run_agent.run("q").stop == "truncated"
