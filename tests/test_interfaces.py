@@ -264,3 +264,22 @@ def test_the_research_prompt_puts_the_burden_of_proof_on_changes():
     text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
     assert "The model is your prior" in text and "Leaving the model unchanged is a valid answer" in text
     assert "the typical margin (the median, not the largest)" in text
+
+
+def test_proposed_changes_may_cite_driver_ids_in_the_format_the_review_gives(toolboxes):
+    from types import SimpleNamespace
+
+    from era_agent.agent.loop import RESEARCH_ANSWER_SPEC, Agent
+
+    box = toolboxes(DEFAULT_AS_OF)
+    review = reviewed(box, "UBER")
+    driver = review["drivers"][0]["driver"]
+    quarter = sorted(next(d for d in review["drivers"] if d["history"])["history"])[-1]
+    stem = review["driver_id_format"].split(":<driver>")[0]
+    agent = SimpleNamespace(toolbox=box, answer_spec=RESEARCH_ANSWER_SPEC,
+                            _resolves=lambda ref: Agent._resolves(agent, ref))
+    state = {"steps": []}
+    cited = {"proposed_changes": [{"driver": driver, "evidence": [f"{stem}:{driver}", f"{stem}:other_income@{quarter}"]}]}
+    made_up = {"proposed_changes": [{"driver": driver, "evidence": [f"{stem}:no_such_driver"]}]}
+    assert Agent._unsupported(agent, cited, state) == []
+    assert Agent._unsupported(agent, made_up, state)

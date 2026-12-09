@@ -13,6 +13,7 @@ from era_agent.agent.tools import Toolbox, tool_error
 from era_agent.generation.answers import finalize, unparsed
 from era_agent.generation.generate import corpus_table
 from era_agent.generation.verify import numbers_in, unit_scale
+from era_agent.research.refs import Resolver
 from era_agent.models import Model, ToolSpec, parse_json
 from era_agent.prompts import DEFAULT_SET, PROMPTS, agent_prompt
 
@@ -412,9 +413,15 @@ class Agent:
                 if not cited:
                     out.append(f"- {field} {item.get('driver')}: cite the ids that support it in \"evidence\".")
                 for e in cited:
-                    if e not in seen:
+                    if e not in seen and not self._resolves(e):
                         out.append(f"- {field} {item.get('driver')}: \"{e}\" is not an id any tool returned.")
         return out
+
+    def _resolves(self, ref: str) -> bool:
+        try:
+            return Resolver(self.toolbox.store, self.toolbox.sec, self.toolbox.book).resolve(ref) is not None
+        except Exception:  # noqa: BLE001
+            return False
 
     def _route(self, state: State) -> str:
         if state["stop"] == "retry":
