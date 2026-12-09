@@ -277,7 +277,7 @@ crosscheck(series: tlc | bts, companies?: [str], start?: month, end?: month)
  "result": {"series": "tlc",
             "coverage": "NYC only, trips completed by each license; a directional check on Mobility volume, not a company total. TLC publishes about two months after the month.",
             "unit": "trips",
-            "rows": [{"id": "cc:tlc:HV0003:2026-05-01", "series": "UBER", "month": "2026-05", "value": 15354816.0}]}}
+            "rows": [{"id": "cc:tlc:HV0003:2026-05-01", "series": "UBER", "month": "2026-05", "value": 15354816.0, "yoy_pct": 2.1}]}}
 ```
 
 ### reports · `research_report`

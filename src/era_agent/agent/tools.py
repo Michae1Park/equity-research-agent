@@ -111,8 +111,9 @@ SPECS |= {
     "financials": ToolSpec(
         "financials",
         "Reported financial lines of a company by quarter and full year, from its XBRL "
-        "filings: revenue, net_income, operating_income, eps_diluted, operating_cash_flow and "
-        "the others listed on an unknown metric. A quarter the filings don't report on its own "
+        "filings: revenue, operating_income, pretax_income, income_tax, net_income, eps_diluted, "
+        "interest_income, operating_cash_flow and the others listed on an unknown metric. Non-operating "
+        "income (other income) is pretax_income minus operating_income. A quarter the filings don't report on its own "
         "(usually Q4) comes with the cumulative figures to compute it from (FY, 9M, H1). Values "
         "in USD (per share: USD/shares). Cite a value by its id.",
         {
@@ -368,6 +369,10 @@ SPECS["crosscheck"] = ToolSpec(
         "required": ["series"],
     },
 )
+def _yoy(value: float, year_ago: float | None) -> dict:
+    return {"yoy_pct": _round((value / year_ago - 1) * 100)} if year_ago else {}
+
+
 TLC_CODES = {"UBER": "HV0003", "LYFT": "HV0005"}
 COVERAGE = {
     "tlc": "NYC only, trips completed by each license; a directional check on Mobility "
@@ -556,7 +561,10 @@ class Toolbox:
 
         ticker, specs = self._ticker(company), metrics()
         if metric not in specs:
-            return {"error": f"unknown metric {metric!r}", "metrics": sorted(specs)}
+            hint = ({"hint": "other income is pretax_income minus operating_income; its history as our model "
+                             "defines it is the other_income driver in model_view with review_period"}
+                    if "other" in metric or "nonoperating" in metric else {})
+            return {"error": f"unknown metric {metric!r}", "metrics": sorted(specs)} | hint
         quarters = derive(self.store, ticker, metric, specs[metric])
         reported = {(q.fiscal_year, q.period): q for q in quarters if q.derivation in REPORTED}
         reported |= {(q.fiscal_year, q.period): q for q in cumulative(self.store, ticker, metric, specs[metric])}
@@ -658,8 +666,12 @@ class Toolbox:
             chosen = [
                 next((p for p in reversed(points) if p[0] <= d), None) for d in dates
             ] if dates else [points[-1]]
+        monthly = series is not None and len({d[:7] for d, _ in points[-24:]}) == len(points[-24:])
+        values = dict(points)
         rows = [
-            {"id": f"{prefix}:{d}", "date": d, "value": _round(v)} for d, v in filter(None, chosen)
+            {"id": f"{prefix}:{d}", "date": d, "value": _round(v)}
+            | (_yoy(v, values.get(f"{int(d[:4]) - 1}{d[4:]}")) if monthly else {})
+            for d, v in filter(None, chosen)
         ]
         return {"series": name, "unit": unit} | _cap(rows)
 
@@ -687,7 +699,9 @@ class Toolbox:
                           and (not end or p[0][:7] <= end)]
             else:
                 points = points[-12:]
+            values = dict(self.store.series(name))
             rows += [{"id": f"{name}:{d}", "series": label, "month": d[:7], "value": _round(v)}
+                     | _yoy(v, values.get(f"{int(d[:4]) - 1}{d[4:]}"))
                      for d, v in points]
         return {"series": series, "coverage": COVERAGE[series], "unit": "trips" if series ==
                 "tlc" else "passengers"} | _cap(rows)

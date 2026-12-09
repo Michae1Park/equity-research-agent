@@ -292,3 +292,22 @@ def test_research_knows_the_outside_data_and_what_each_series_is():
     assert "- crosscheck:" in text and "Outside data:" in text
     described = SPECS["market_data"].description
     assert all(f"{code} (" in described for code in ("DGS10", "DTWEXBGS", "RSFSDP", "CPIAUCSL", "UMCSENT"))
+
+
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_financials_reports_pretax_income_for_every_company(toolboxes, ticker):
+    rows = toolboxes(DEFAULT_AS_OF).call("financials", {"company": ticker, "metric": "pretax_income"})
+    assert "error" not in rows and any(r.get("value") is not None for r in rows["rows"])
+
+
+def test_asking_financials_for_other_income_points_to_where_it_lives(toolboxes):
+    found = toolboxes(DEFAULT_AS_OF).call("financials", {"company": "UBER", "metric": "other_income"})
+    assert "pretax_income" in found["metrics"] and "model_view" in found["hint"]
+
+
+def test_monthly_outside_data_carries_the_change_on_a_year_earlier(toolboxes):
+    box = toolboxes(DEFAULT_AS_OF)
+    bts = box.call("crosscheck", {"series": "bts"})["rows"][-1]
+    sales = box.call("market_data", {"series": "RSFSDP", "start": "2026-01-01"})["rows"][-1]
+    daily = box.call("market_data", {"series": "DGS10"})["rows"][-1]
+    assert "yoy_pct" in bts and "yoy_pct" in sales and "yoy_pct" not in daily
