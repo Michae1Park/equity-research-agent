@@ -251,3 +251,15 @@ def test_a_scenario_driver_value_can_be_cited(toolboxes):
     found = box.call("run_scenario", {"company": "UBER", "overrides": {"tax_rate": 0.25}})
     ref = found["id_format"].split(" ")[0].replace("<line>.<period>", "tax_rate")
     assert any(abs(v["value"] - 25) < 1e-6 for v in Resolver(box.store, book=box.book).resolve(ref).values)
+
+
+def test_the_review_labels_gaap_lines_and_below_the_line_drivers(toolboxes):
+    review = reviewed(toolboxes(DEFAULT_AS_OF), "UBER")
+    eps = next(r for r in review["estimate"] if r["line"] == "eps_diluted")
+    drivers = {d["driver"]: d for d in review["drivers"]}
+    assert eps["basis"] == "GAAP" and "marked to market" in drivers["other_income"]["meaning"]
+
+
+def test_the_research_prompt_puts_the_burden_of_proof_on_changes():
+    text = (ROOT / "src/era_agent/prompts/27b/research.md").read_text()
+    assert "The model is your prior" in text and "Leaving the model unchanged is a valid answer" in text

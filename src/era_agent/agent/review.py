@@ -20,6 +20,17 @@ def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
     return bounds
 
 
+MEANING = {
+    "other_income": "GAAP non-operating income per quarter, USD millions: interest income and expense, FX, and gains or "
+                    "losses on investments (equity stakes are marked to market). Not in adjusted EBITDA.",
+    "tax_rate": "GAAP effective tax rate on pre-tax income.",
+    "share_change": "Quarter-on-quarter change in diluted shares (buybacks lower it, dilution raises it).",
+    "fade": "How much each growth rate or ratio change carries into the next quarter (0.9 keeps 90%).",
+}
+BASIS = {"net_income": "GAAP", "eps_diluted": "GAAP", "operating_income": "GAAP", "income_tax": "GAAP",
+         "adj_ebitda": "non-GAAP (company definition)"}
+
+
 def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:
     f = book.base(ticker)
     m = f.model
@@ -37,7 +48,8 @@ def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:
         estimate.append({"line": name, "unit": unit_of(line.unit), "estimate": shown(value, line.unit),
                          "year_ago": shown(prior, line.unit),
                          "yoy_pct": rounded((value / prior - 1) * 100) if value and prior and line.unit != "fraction" else None,
-                         "formula": formula.text if formula else None})
+                         "formula": formula.text if formula else None}
+                        | ({"basis": BASIS[name]} if name in BASIS else {}))
     anchors = {a.solve: a for a in f.anchors}
     quarters = m.history[-8:]
     rows = []
@@ -49,7 +61,8 @@ def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:
                      "source": f"guidance {anchors[name].guide_id}" if name in anchors else "default",
                      "bounds": [rounded(b, "fraction") for b in bound],
                      "history": {q: rounded(v, "fraction") for q, v in zip(quarters, history) if v is not None},
-                     "feeds": re.sub(r"\.(g0|shift0)$", "", name)})
+                     "feeds": re.sub(r"\.(g0|shift0)$", "", name)}
+                    | ({"meaning": MEANING[name]} if name in MEANING else {}))
     for name, a in anchors.items():
         if name not in {r["driver"] for r in rows}:
             rows.append({"driver": name, "value": rounded(m.assumptions[name], "fraction"),
