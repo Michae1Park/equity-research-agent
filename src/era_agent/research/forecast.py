@@ -33,7 +33,7 @@ import yaml
 from era_agent.asof import AsOf
 from era_agent.research import outside
 from era_agent.research.model import checks as layer2
-from era_agent.research.model.graph import Model, build, evaluate_cells, load_template
+from era_agent.research.model.graph import TEMPLATES, Model, build, evaluate_cells, load_template
 from era_agent.research.model.history import history, write
 from era_agent.store import Store
 
@@ -68,6 +68,14 @@ def knobs(path: Path = KNOBS) -> dict:
     return yaml.safe_load(path.read_text())
 
 
+def overlays_for(ticker: str, settings: dict) -> tuple[str, ...]:
+    return ("nongaap",) if settings["forecast"].get("nongaap") and ticker in overlay_companies("nongaap") else ()
+
+
+def overlay_companies(name: str) -> list[str]:
+    return yaml.safe_load((TEMPLATES / f"{name}.yaml").read_text())["companies"]
+
+
 def quarters_through(first: str, last: str) -> list[str]:
     year, q = int(first[:4]), int(first[5])
     out = []
@@ -95,7 +103,7 @@ def next_quarter(quarter: str) -> str:
 def forecast(store: Store, ticker: str, settings: dict | None = None,
              overrides: dict[str, float] | None = None) -> Forecast:
     settings = settings or knobs()
-    base, pack, _, _ = history(store, ticker, overlays=("nongaap",) if settings["forecast"].get("nongaap") else ())
+    base, pack, _, _ = history(store, ticker, overlays=overlays_for(ticker, settings))
     horizon = horizon_quarter(settings["forecast"]["horizon"], base.as_of)
     future = quarters_through(next_quarter(base.quarters[-1]), horizon)
     model = build(ticker, base.template, base.as_of, base.quarters, pack, future, {})

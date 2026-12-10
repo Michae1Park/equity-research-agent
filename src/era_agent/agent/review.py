@@ -13,7 +13,7 @@ ANCHOR_REACH = 0.1
 def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
     f = book.base(ticker)
     settings = book.settings["forecast"]
-    if settings.get("nongaap"):
+    if settings.get("nongaap") and "adj_eps" in {x.name for x in f.model.lines}:
         return nongaap_drivers(f.model, settings)
     bounds = proposer_bounds(f.model, set(), tuple(settings["tax_rate_bounds"]))
     bounds["fade"] = tuple(settings["fade_bounds"])
