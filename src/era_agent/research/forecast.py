@@ -214,7 +214,7 @@ def nongaap_tax_rate(model: Model, f: dict) -> float:
         *(_recent(model, x, 8) for x in ("adj_ebitda", "d_and_a", "adj_net_income")), strict=True)
         if None not in (e, d, n)]
     if len(points) < NONGAAP_FIT_QUARTERS:
-        return min(max(_default(model, "tax_rate", f, {}), lo), hi)
+        return f["nongaap_tax_rate_fallback"]
     x_mean = statistics.fmean(x for x, _ in points)
     y_mean = statistics.fmean(y for _, y in points)
     spread = sum((x - x_mean) ** 2 for x, _ in points)

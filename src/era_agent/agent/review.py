@@ -37,7 +37,8 @@ MEANING = {
     "share_change": "Quarter-on-quarter change in diluted shares (buybacks lower it, dilution raises it).",
     "fade": "How much each growth rate or ratio change carries into the next quarter (0.9 keeps 90%).",
     "ng_tax_rate": "Non-GAAP effective tax rate on non-GAAP pre-tax income (the rate the company applies to its "
-                   "adjusted figures, not the GAAP rate). Default: fitted to the last 8 quarters' non-GAAP net income. "
+                   "adjusted figures, not the GAAP rate). Default: fitted to the last 8 quarters' non-GAAP net income, or the 21% US statutory "
+                   "rate when fewer than 4 quarters of non-GAAP history exist. "
                    "Changing it also re-derives ng_other's history at the new rate.",
     "ng_other_adj": "Change, USD millions per quarter, to ng_other: non-GAAP pre-tax income less (adjusted EBITDA "
                     "less D&A), i.e. the net interest and other non-operating items the company keeps in non-GAAP "
