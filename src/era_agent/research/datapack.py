@@ -83,6 +83,15 @@ def _splits(store: Store, ticker: str) -> list[tuple[float, str]]:
                   for ratio, facts in by_ratio.items())
 
 
+def splits_disclosed_between(earlier: Store, later: Store, ticker: str) -> float:
+    known = {ratio for ratio, _ in _splits(earlier, ticker)}
+    factor = 1.0
+    for ratio, _ in _splits(later, ticker):
+        if ratio not in known:
+            factor *= ratio
+    return factor
+
+
 def _split_basis(series: dict[str, Point], splits: list[tuple[float, str]], kind: str) -> None:
     for period, point in list(series.items()):
         for ratio, effective in splits:
