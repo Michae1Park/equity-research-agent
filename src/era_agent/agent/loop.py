@@ -85,6 +85,20 @@ RESEARCH_FIELDS = {
     "would_change_my_mind": {"type": "string"},
     "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
 }
+RESEARCH_CARRIED = ("proposed_changes", "assumptions_at_risk")
+
+
+def carry_over(reply: str, draft: str, fields: tuple[str, ...]) -> str:
+    try:
+        revised, earlier = json.loads(reply), json.loads(draft)
+    except (TypeError, ValueError):
+        return reply
+    if not isinstance(revised, dict) or not isinstance(earlier, dict):
+        return reply
+    kept = {f: earlier[f] for f in fields if revised.get(f) is None and earlier.get(f)}
+    return json.dumps(revised | kept, ensure_ascii=False) if kept else reply
+
+
 RESEARCH_ANSWER_SPEC = ToolSpec(ANSWER, ANSWER_DOC, strict({
     **ANSWER_SPEC.parameters,
     "properties": {**ANSWER_SPEC.parameters["properties"], **RESEARCH_FIELDS},
@@ -384,6 +398,8 @@ class Agent:
                 content = json.dumps(tool_error("answer_review", review)) if submitted else review
                 return update | {"messages": messages + back(content), "reviewed": True,
                                  "draft": update["reply"], "stop": "retry"}
+        if state.get("draft") and self.answer_spec is RESEARCH_ANSWER_SPEC:
+            update["reply"] = carry_over(update["reply"], state["draft"], RESEARCH_CARRIED)
         return update | {"stop": "budget" if over else "answered"}
 
     def _problems(self, raw: dict, state: State | None = None) -> list[str]:
