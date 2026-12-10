@@ -8,6 +8,7 @@ from era_agent.asof import AsOf
 from era_agent.models import get_model
 from era_agent.prompts import DEFAULT_SET
 from era_agent.research.book import Book
+from era_agent.research.forecast import knobs
 from era_agent.retrieval.search import SubQuestionRetriever
 from era_agent.store import Store
 
@@ -16,7 +17,8 @@ RESEARCH = {"thinking": True, "max_tokens": 16000, "max_context": 128000,
             "temperature": 0.6, "top_p": 0.95, "top_k": 20, "thinking_budget": 8000}
 
 
-def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dict):
+def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dict, settings: dict | None = None,
+                  pinned: dict | None = None):
     base = SubQuestionRetriever.from_settings(Store(db), retrieval)
     model = get_model(generation["model"], base_url=generation["base_url"], thinking=generation.get("thinking", False))
     research = RESEARCH | (agent_config.get("research") or {})
@@ -29,8 +31,8 @@ def agent_factory(db: Path, retrieval: dict, generation: dict, agent_config: dic
     def agent(as_of: str, tool_set: str = "research", session: Book | None = None) -> Agent:
         store = Store(db, AsOf.of(as_of))
         with lock:
-            book = books.setdefault(as_of, Book(store))
-        session = session or Book(store, book.settings, book.forecasts, {}, {}, book.earlier)
+            book = books.setdefault(as_of, Book(store, settings or knobs(), pinned=pinned or {}))
+        session = session or Book(store, book.settings, book.forecasts, {}, {}, book.earlier, book.pinned)
         search = replace(base, decomposer=replace(base.decomposer, store=store),
                          hybrid=replace(base.hybrid, store=store))
         toolbox = Toolbox(store, search, None, tool_set, session)

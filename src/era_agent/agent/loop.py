@@ -160,7 +160,8 @@ class State(TypedDict):
 
 def build_system(toolbox: Toolbox, max_calls: int, prompt=PROMPT, prompt_set: str = DEFAULT_SET) -> str:
     if toolbox.tool_set in ("ask", "research"):
-        default = agent_prompt(f"{toolbox.tool_set}.md", prompt_set)
+        nongaap = toolbox.tool_set == "research" and toolbox.book.settings["forecast"].get("nongaap")
+        default = agent_prompt(f"{toolbox.tool_set}{'-nongaap' if nongaap else ''}.md", prompt_set)
         return (
             (default if prompt == PROMPT else prompt).read_text()
             .replace("{as_of}", toolbox.asof.date.isoformat())

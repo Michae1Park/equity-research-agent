@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from era_agent.research.forecast import Forecast, forecast, knobs
-from era_agent.research.model.graph import Model
+from era_agent.research.model.graph import Model, build
 from era_agent.store import Store
 
 
@@ -16,6 +16,7 @@ class Book:
     scratch: dict[str, Model] = field(default_factory=dict)
     valuations: dict[str, dict] = field(default_factory=dict)
     earlier: dict[str, "Book"] = field(default_factory=dict)
+    pinned: dict[tuple[str, str], dict[str, float]] = field(default_factory=dict)
 
     def at(self, as_of: str) -> "Book":
         if as_of >= self.as_of:
@@ -34,8 +35,15 @@ class Book:
         if ticker not in self.forecasts:
             defaults = dict(self.settings, proposer=dict(self.settings["proposer"],
                                                          method="defaults"))
-            self.forecasts[ticker] = forecast(self.store, ticker, defaults)
+            f = forecast(self.store, ticker, defaults)
+            if pins := self.pins(ticker):
+                f.model = build(ticker, f.model.template, f.model.as_of, f.model.history, f.pack,
+                                f.model.forecast, f.model.assumptions | pins)
+            self.forecasts[ticker] = f
         return self.forecasts[ticker]
+
+    def pins(self, ticker: str) -> dict[str, float]:
+        return self.pinned.get((ticker, self.as_of), {})
 
     def model(self, ticker: str, version: str) -> Model | None:
         if version == "base":

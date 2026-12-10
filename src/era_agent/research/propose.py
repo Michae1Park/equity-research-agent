@@ -82,6 +82,8 @@ def _driver_history(model: Model, name: str) -> list[float | None]:
         shares = [model.value("shares_diluted", q) for q in model.history[-9:]]
         changes = [b / a - 1 if a and b else None for a, b in zip(shares, shares[1:])]
         return [None] * (len(quarters) - len(changes)) + changes
+    if name == "ng_other_adj":
+        return [model.value("ng_other", q) for q in quarters]
     if name == "other_income":
         rows = [(model.value("net_income", q), model.value("income_tax", q),
                  model.value("operating_income", q)) for q in quarters]

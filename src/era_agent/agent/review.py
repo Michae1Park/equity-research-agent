@@ -1,9 +1,11 @@
 import re
 
-from era_agent.research.propose import _driver_history, proposer_bounds
+from era_agent.research.propose import OTHER_INCOME_REACH, _driver_history, proposer_bounds
 
 ESTIMATE_LINES = ("volume", "trips", "gross_bookings", "take_rate", "revenue", "adj_ebitda", "adj_ebitda_margin",
-                  "sbc", "d_and_a", "operating_income", "income_tax", "net_income", "shares_diluted", "eps_diluted")
+                  "sbc", "d_and_a", "operating_income", "income_tax", "net_income", "shares_diluted", "eps_diluted",
+                  "ng_other", "adj_pretax", "ng_tax", "adj_net_income", "adj_eps", "gaap_other_income", "ng_bridge")
+NONGAAP_DRIVERS = ("ng_tax_rate", "ng_other_adj")
 RECORD_PERIODS = 6
 ANCHOR_REACH = 0.1
 
@@ -11,6 +13,8 @@ ANCHOR_REACH = 0.1
 def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
     f = book.base(ticker)
     settings = book.settings["forecast"]
+    if settings.get("nongaap"):
+        return nongaap_drivers(f.model, settings)
     bounds = proposer_bounds(f.model, set(), tuple(settings["tax_rate_bounds"]))
     bounds["fade"] = tuple(settings["fade_bounds"])
     for a in f.anchors:
@@ -20,15 +24,29 @@ def drivers(book, ticker: str) -> dict[str, tuple[float, float] | None]:
     return bounds
 
 
+def nongaap_drivers(model, settings: dict) -> dict[str, tuple[float, float]]:
+    other = [abs(v) for v in _driver_history(model, "ng_other_adj") if v is not None]
+    reach = OTHER_INCOME_REACH * max(other, default=0.0)
+    return {"ng_tax_rate": tuple(settings["nongaap_tax_rate_bounds"]), "ng_other_adj": (-reach, reach)}
+
+
 MEANING = {
     "other_income": "GAAP non-operating income per quarter, USD millions: interest income and expense, FX, and gains or "
                     "losses on investments (equity stakes are marked to market). Not in adjusted EBITDA.",
     "tax_rate": "GAAP effective tax rate on pre-tax income.",
     "share_change": "Quarter-on-quarter change in diluted shares (buybacks lower it, dilution raises it).",
     "fade": "How much each growth rate or ratio change carries into the next quarter (0.9 keeps 90%).",
+    "ng_tax_rate": "Non-GAAP effective tax rate on non-GAAP pre-tax income (the rate the company applies to its "
+                   "adjusted figures, not the GAAP rate). Default: fitted to the last 8 quarters' non-GAAP net income. "
+                   "Changing it also re-derives ng_other's history at the new rate.",
+    "ng_other_adj": "Change, USD millions per quarter, to ng_other (non-GAAP pre-tax income less adjusted EBITDA "
+                    "less D&A: amortization of acquired intangibles the company adds back, the net interest and "
+                    "other non-operating items it keeps in non-GAAP results, and definitional differences). The "
+                    "forecast holds ng_other at the mean of the last two quarters; history shows ng_other itself.",
 }
 BASIS = {"net_income": "GAAP", "eps_diluted": "GAAP", "operating_income": "GAAP", "income_tax": "GAAP",
-         "adj_ebitda": "non-GAAP (company definition)"}
+         "adj_ebitda": "non-GAAP (company definition)", "adj_eps": "non-GAAP (company definition)",
+         "adj_net_income": "non-GAAP (company definition)"}
 
 
 def review(book, ticker: str, period: str, shown, unit_of, rounded) -> dict:

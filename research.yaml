@@ -12,6 +12,9 @@ forecast:
     take_rate: 0.005         # 50 bps (§7.3)
     margin: 0.02             # 200 bps for EBITDA margins
   tax_rate_bounds: [0.10, 0.30]
+  nongaap: false             # true adds non-GAAP EPS and its bridge from the GAAP model (templates/nongaap.yaml),
+                             # with its own research prompt; only the bridge drivers can then be changed
+  nongaap_tax_rate_bounds: [0.10, 0.35]
   outside:                   # spec §3.2 outside inputs (research/outside.py, §7.3)
     method: nowcast          # nowcast | "off" (ablation; quoted: YAML reads off as false)
     weight: 0.5              # × the fit's R²: how far g0 moves toward the outside nowcast

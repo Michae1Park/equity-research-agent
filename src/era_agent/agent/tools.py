@@ -777,6 +777,7 @@ class Toolbox:
         columns = periods or (m.history[-4:] + m.forecast[:6] + sorted(
             {c for c in m.columns if c.startswith("FY")})[-3:])
         anchored = {a.solve: a for a in f.anchors}
+        pins = self.book.pins(ticker)
         return {
             "company": ticker, "as_of": self.book.as_of, "forecast_from": m.forecast[0],
             "id_format": f"model:{ticker}:{self.book.as_of}:base:<line>.<period>",
@@ -786,7 +787,8 @@ class Toolbox:
             "assumptions": [
                 {"driver": k, "value": _round(v, "fraction"),
                  "default": _round(f.defaults.get(k), "fraction"),
-                 "source": f"guidance {anchored[k].guide_id}" if k in anchored else "default"}
+                 "source": "GAAP forecast (fixed)" if k in pins else
+                 f"guidance {anchored[k].guide_id}" if k in anchored else "default"}
                 for k, v in sorted(m.assumptions.items())
                 if not k.endswith((".lo", ".hi")) and not (k in UNSET_WHEN_ZERO and not v)],
             "exceptions": [e["item"] for e in f.exceptions][:6],
@@ -836,7 +838,7 @@ class Toolbox:
         val_base, val = self.book.valuation(ticker), self.book.valuation(ticker, version)
         columns = ([period] if period else []) + sorted({c for c in model.columns if c.startswith("FY")})[-2:]
         rows = []
-        for line in ("revenue", "adj_ebitda", "net_income", "eps_diluted", "free_cash_flow"):
+        for line in ("revenue", "adj_ebitda", "net_income", "eps_diluted", "adj_net_income", "adj_eps", "free_cash_flow"):
             if not any(x.name == line for x in model.lines):
                 continue
             rows.append({"line": line} | {y: [_round(base.value(line, y)), _round(model.value(line, y))]
@@ -948,7 +950,7 @@ def _main_lines(model) -> list[str]:
     build = [n for n in ("volume", "trips", "gross_bookings", "value_per_unit",
                          "gross_bookings_per_unit", "take_rate", "adj_ebitda_margin_gb")
              if n in names]
-    return build + [n for n in ("revenue", "adj_ebitda", "adj_ebitda_margin", "eps_diluted",
+    return build + [n for n in ("revenue", "adj_ebitda", "adj_ebitda_margin", "eps_diluted", "adj_eps",
                                 "free_cash_flow") if n in names]
 
 

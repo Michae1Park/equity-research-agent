@@ -39,9 +39,9 @@ def quarters_before(as_of: str, first: str = FIRST_HISTORY_QUARTER) -> list[str]
         year, q = (year + 1, 1) if q == 4 else (year, q + 1)
 
 
-def history(store: Store, ticker: str, quarters: list[str] | None = None):
+def history(store: Store, ticker: str, quarters: list[str] | None = None, overlays: tuple[str, ...] = ()):
     as_of = store.asof.date.isoformat()
-    template = TEMPLATE_OF[ticker]
+    template = "+".join((TEMPLATE_OF[ticker], *overlays))
     lines, _ = load_template(template, ticker)
     pack = datapack.build(store, ticker, {s for x in lines for s in (x.source, x.fallback) if s})
     quarters = quarters or _reported(pack, quarters_before(as_of))
