@@ -580,6 +580,9 @@ class Toolbox:
                     "inputs": [row(x) for x in inputs if x]}
 
         rows = [row(q) if q.derivation in REPORTED else unreported(q) for q in quarters]
+        if periods:
+            listed = {r["period"] for r in rows}
+            rows += [row(q) for q in reported.values() if _key(q) not in listed]
         return {"company": ticker, "metric": metric} | _pick(rows, periods)
 
     def company_kpis(
@@ -994,6 +997,11 @@ UNREPORTED_NOTE = ("not reported as a quarter; the filings report the cumulative
                    "(H1 = first half, 9M = first nine months, FY = full year); compute it from them with the calculator")
 
 
+MISSING_NOTE = ("no value in the filings available as of the research date: not filed yet (a quarter's 10-Q "
+                "comes after its earnings release) or not reported; take it from the latest release through "
+                "search_filings instead of asking again")
+
+
 def tool_error(code: str, message: str, hint: str | None = None) -> dict:
     return {"error": {"code": code, "message": message} | ({"hint": hint} if hint else {})}
 
@@ -1016,13 +1024,15 @@ def _key(q) -> str:
 
 
 def _pick(rows: list[dict], periods: list[str] | None) -> dict:
-    if periods:
-        wanted = {p.upper().replace(" ", "") for p in periods}
-        rows = [r for r in rows if r["period"].upper() in wanted]
-    else:
+    if not periods:
         latest = sorted({r["period"] for r in rows}, key=_order)[-8:]
-        rows = [r for r in rows if r["period"] in latest]
-    return _cap(sorted(rows, key=lambda r: _order(r["period"])))
+        return _cap(sorted([r for r in rows if r["period"] in latest], key=lambda r: _order(r["period"])))
+    wanted = list(dict.fromkeys(p.upper().replace(" ", "") for p in periods))
+    rows = [r for r in rows if r["period"].upper() in wanted]
+    found = {r["period"].upper() for r in rows}
+    missing = [p for p in wanted if p not in found]
+    return (_cap(sorted(rows, key=lambda r: _order(r["period"])))
+            | ({"missing": {"periods": missing, "note": MISSING_NOTE}} if missing else {}))
 
 
 def _order(period: str) -> tuple:
