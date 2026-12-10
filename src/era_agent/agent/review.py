@@ -39,9 +39,10 @@ MEANING = {
     "ng_tax_rate": "Non-GAAP effective tax rate on non-GAAP pre-tax income (the rate the company applies to its "
                    "adjusted figures, not the GAAP rate). Default: fitted to the last 8 quarters' non-GAAP net income. "
                    "Changing it also re-derives ng_other's history at the new rate.",
-    "ng_other_adj": "Change, USD millions per quarter, to ng_other (non-GAAP pre-tax income less adjusted EBITDA "
-                    "less D&A: amortization of acquired intangibles the company adds back, the net interest and "
-                    "other non-operating items it keeps in non-GAAP results, and definitional differences). The "
+    "ng_other_adj": "Change, USD millions per quarter, to ng_other: non-GAAP pre-tax income less (adjusted EBITDA "
+                    "less D&A), i.e. the net interest and other non-operating items the company keeps in non-GAAP "
+                    "results plus the amortization of acquired intangibles it adds back. Items the reconciliation "
+                    "excludes (SBC, investment gains and losses, FX on debt, restructuring, legal) are not in it. The "
                     "forecast holds ng_other at the mean of the last two quarters; history shows ng_other itself.",
 }
 BASIS = {"net_income": "GAAP", "eps_diluted": "GAAP", "operating_income": "GAAP", "income_tax": "GAAP",
