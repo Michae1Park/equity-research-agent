@@ -5,7 +5,7 @@
 #   non-GAAP net income = pre-tax × (1 - @ng_tax_rate); non-GAAP EPS = net income / diluted shares
 # History: ng_other is what each reported quarter implies at @ng_tax_rate (amortization added back,
 # net interest and other items the company keeps, definitional differences). Forecast: the mean of
-# the last two quarters' ng_other plus @ng_other_adj. Q4 history uses Q3's diluted shares (no Q4
+# the last two quarters' ng_other plus @ng_other_adj. History uses the latest earlier diluted shares where a quarter has none (no Q4
 # quarterly share count is filed), and the latest earlier D&A where a quarter's is not filed yet
 # (Q4 D&A is only in the annual total; the 10-Q comes after the release).
 
@@ -14,7 +14,7 @@ companies: [BKNG, EXPE, TRIP, UBER]
 lines:
   adj_eps:            {kind: input, source: "kpi:adj_eps", unit: USD per share, statement: income, fy: none,
                        label: non-GAAP diluted EPS (company definition), forecast: "adj_net_income / shares_diluted"}
-  adj_net_income:     {kind: formula, expr: "adj_eps * first(shares_diluted, shares_diluted[-1])",
+  adj_net_income:     {kind: formula, expr: "adj_eps * first(shares_diluted, first(shares_diluted[-1], shares_diluted[-2]))",
                        forecast: "adj_pretax - ng_tax", unit: USD millions, statement: income, fy: sum,
                        label: non-GAAP net income}
   adj_pretax:         {kind: formula, expr: "adj_net_income / (1 - @ng_tax_rate)",
