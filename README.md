@@ -13,7 +13,7 @@
 ---
 
 <p align="center">
-  <b>Author:</b> <a href="https://michae1park.github.io">Michael Park</a>
+  <b>Author:</b> <a href="https://mpark.dev">Michael Park</a>
 </p>
 
 ---
