@@ -24,6 +24,27 @@ export interface Answer {
   abstained?: boolean
   assumptions?: unknown[]
   work?: string
+  view?: string
+  confidence?: 'low' | 'medium' | 'high'
+  assumptions_at_risk?: AtRisk[]
+  proposed_changes?: ProposedChange[]
+  would_change_my_mind?: string
+}
+
+export interface AtRisk {
+  driver: string
+  current?: number | null
+  why: string
+  evidence: string[]
+}
+
+export interface ProposedChange {
+  driver: string
+  from: number
+  to: number
+  scenario_version?: string | null
+  why: string
+  evidence: string[]
 }
 
 export interface TraceEvent {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Answer, Claim, SubRun, TraceEvent } from '../api'
-import { AnswerText } from './Readable'
+import { AnswerText, Cited } from './Readable'
 
 const STATUS: Record<string, string> = {
   verified: 'bg-emerald-100 text-emerald-800 border-emerald-200',
@@ -73,12 +73,85 @@ function Table({ table }: { table: NonNullable<Answer['table']> }) {
   )
 }
 
+const CONFIDENCE: Record<string, string> = {
+  high: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  medium: 'bg-sky-50 text-sky-800 border-sky-200',
+  low: 'bg-amber-50 text-amber-900 border-amber-200',
+}
+
+function driverValue(v: number | null | undefined) {
+  if (v == null) return '—'
+  return Math.abs(v) < 1 ? `${(v * 100).toFixed(1)}%` : v.toLocaleString('en-US', { maximumFractionDigits: 2 })
+}
+
+function Evidence({ ids, onSource }: { ids: string[]; onSource: (id: string) => void }) {
+  return <>{ids.map((id) => <SourceChip key={id} id={id} onOpen={onSource} />)}</>
+}
+
+function Judgment({ answer, onSource }: { answer: Answer; onSource: (id: string) => void }) {
+  const claims = new Map(answer.claims.map((c) => [String(c.id), c]))
+  const risks = answer.assumptions_at_risk ?? []
+  const changes = answer.proposed_changes ?? []
+  if (!answer.view && !risks.length && !changes.length) return null
+  const label = 'text-xs font-semibold text-neutral-500 uppercase'
+  return (
+    <div className="mt-4 space-y-3 rounded-2xl border border-neutral-200 bg-white/70 px-4 py-3 text-sm text-neutral-800">
+      {answer.view && (
+        <div>
+          <div className="mb-1 flex items-center gap-2">
+            <span className={label}>View</span>
+            {answer.confidence && (
+              <span className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${CONFIDENCE[answer.confidence] ?? ''}`}>
+                {answer.confidence} confidence</span>
+            )}
+          </div>
+          <p className="leading-relaxed"><Cited text={answer.view} claims={claims} onSource={onSource} /></p>
+        </div>
+      )}
+      {changes.length > 0 && (
+        <div>
+          <div className={`mb-1 ${label}`}>Proposed model changes</div>
+          <ul className="space-y-1.5">
+            {changes.map((c, i) => (
+              <li key={i}>
+                <span className="font-mono text-[12px] text-neutral-900">{c.driver}</span>{' '}
+                <span className="font-semibold tabular-nums">{driverValue(c.from)} → {driverValue(c.to)}</span>
+                <span className="text-neutral-600"> · {c.why}</span>{' '}
+                <Evidence ids={c.evidence} onSource={onSource} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {risks.length > 0 && (
+        <div>
+          <div className={`mb-1 ${label}`}>Assumptions at risk</div>
+          <ul className="space-y-1.5">
+            {risks.map((r, i) => (
+              <li key={i}>
+                <span className="font-mono text-[12px] text-neutral-900">{r.driver}</span>
+                {r.current != null && <span className="tabular-nums"> ({driverValue(r.current)})</span>}
+                <span className="text-neutral-600"> · {r.why}</span>{' '}
+                <Evidence ids={r.evidence} onSource={onSource} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {answer.would_change_my_mind && (
+        <p className="text-neutral-600"><span className={label}>Would change my mind</span> {answer.would_change_my_mind}</p>
+      )}
+    </div>
+  )
+}
+
 export function AnswerBody({ answer, onSource }: { answer: Answer; onSource: (id: string) => void }) {
   const counts = answer.claims.reduce<Record<string, number>>((m, c) => ({ ...m, [c.status]: (m[c.status] ?? 0) + 1 }), {})
   return (
     <div>
       {answer.abstained && <div className="mb-2 text-xs font-medium text-amber-700">Declined: the filings can't answer this</div>}
       <AnswerText answer={answer} onSource={onSource} />
+      <Judgment answer={answer} onSource={onSource} />
       {answer.table && <Table table={answer.table} />}
       {answer.scope_notice && <p className="mt-2 text-xs text-stone-500 italic">{answer.scope_notice}</p>}
       {answer.assumptions && answer.assumptions.length > 0 && (
