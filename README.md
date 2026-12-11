@@ -52,8 +52,8 @@ An autonomous equity research agent covering eight US travel and mobility compan
 
 | Mode | Input | Execution & output |
 |---|---|---|
-| **Ask** | Factual question<br>+ as-of | • Retrieves filed KPIs and passages<br>• Returns a concise, citation-verified answer (or declines if unsupported) |
-| **Research** | Quantitative question<br>+ as-of | • Runs the driver-based forecast and valuation engine<br>• Returns computed figures, model assumptions and cell ids |
+| **Ask** | Factual question<br>+ as-of | • Retrieves filed KPIs and passages<br>• Returns a concise, citation-verified answer (or declines if unsupported)<br>• Points forecasts to Research and refuses investment advice; quotes figures from our saved reports with their date and draft status |
+| **Research** | Quantitative question<br>+ as-of | • Reviews the driver-based model and tests up to 3 scenarios in one call<br>• Returns computed figures with a view, confidence, assumptions at risk and proposed model changes, each tied to cited ids |
 | **Investigate** | One question needing both filed facts and the model<br>+ as-of | • Splits it into Ask and Research sub-runs (e.g., *"What drove Uber's Q2 bookings beat, and does the Q3 forecast reflect it?"*)<br>• Synthesizes them into a single claim-checked answer |
 | **Report** | Ticker<br>+ as-of | • Runs an 11-step pipeline<br>• Returns a 10-section earnings note (Markdown and PDF), a live-formula Excel workbook and an evidence and exception log |
 
@@ -65,8 +65,8 @@ An autonomous equity research agent covering eight US travel and mobility compan
 1. **KPI lookup**<br>Retrieves Q2 2026 and Q2 2025 gross bookings from structured KPI tables tied to Uber's earnings release, ignoring anything filed on or after `2026-11-12`.
 2. **Deterministic math**<br>Computes year-over-year growth with the calculator tool instead of letting the model do the arithmetic.
 3. **Qualitative retrieval**<br>Runs hybrid search (keyword + dense, fused with RRF, then reranked) over the Q2 2026 release for the drivers (trips, monthly active consumers, segments).
-4. **Structured synthesis**<br>Writes a JSON answer in which every numeric claim cites a `kpi_id` or `chunk_id`.
-5. **Claim verification**<br>Checks each claimed figure against its cited source and tags it `verified`, `cited` or `unverified`, showing unverified claims in the UI instead of hiding them.
+4. **Structured synthesis**<br>Submits the answer through a typed answer tool, in which every numeric claim cites a `kpi_id` or `chunk_id`.
+5. **Claim verification and review**<br>Checks each claimed figure against its cited source and tags it `verified`, `calculated`, `cited` or `unverified`. Unverified claims and uncited numbers go back to the model for one revision; whatever is still unverified is shown in the UI, not hidden.
 
 </details>
 
