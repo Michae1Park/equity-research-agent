@@ -22,17 +22,21 @@
 
 An autonomous equity research agent covering eight US travel and mobility companies (**BKNG, EXPE, ABNB, TRIP, UBER, LYFT, DASH, CART**). Operating under strict as-of date constraints to eliminate look-ahead bias, it grounds every output in deterministic financial models and verified SEC data to produce audit-ready earnings notes.
 
-<p align="center"><br><b>Research Mode</b><br><sub>multi-turn chat</sub><br></p>
+<p align="center"><br><b>Research Mode</b><br></p>
 
 <p align="center">
-  <img src="docs/img/demo-research.gif" alt="Research mode conversation: the agent forecasts Uber's Q3 2026 revenue from the model against gross bookings guidance, then follows up with 'And Lyft?' and 'Now give me the bear case for Lyft.', carrying the context across turns" width="820">
+  <img src="docs/img/demo-research-v2.gif" alt="Research mode conversation: the agent forecasts Uber's Q3 2026 revenue from the model against gross bookings guidance, then follows up with 'And Lyft?' and 'Now give me the bear case for Lyft.', carrying the context across turns; each answer ends with the agent's view, its confidence and what would change its mind" width="820">
 </p>
 
-<p align="center"><br><b>Ask Mode</b><br><sub>cited answer or decline</sub><br></p>
+<p align="center"><sub><i>Research demo: a multi-turn chat in which the agent runs its driver-based model, checks the Uber forecast against gross bookings guidance, carries the context into follow-ups, and runs a bear-case scenario through to EPS, price target and rating. Each answer gives the agent's view, its confidence and what would change its mind, with every figure claim-checked.</i></sub></p>
+
+<p align="center"><br><b>Ask Mode</b><br></p>
 
 <p align="center">
   <img src="docs/img/demo-ask.gif" alt="Ask mode: a cited answer on Uber's Q2 2026 gross bookings growth with the earnings release opened in the source drawer, then a decline because Booking does not disclose hotel occupancy" width="820">
 </p>
+
+<p align="center"><sub><i>Ask demo: answers come only from filed KPIs and filing text. Every figure cites its source and is verified, and the source drawer opens the earnings release behind a citation. When the filings can't support an answer, as with Booking's hotel occupancy, it declines instead of guessing.</i></sub></p>
 
 <p align="center"><br><b>Report</b><br></p>
 
