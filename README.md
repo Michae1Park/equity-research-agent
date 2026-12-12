@@ -357,7 +357,7 @@ Versions: tasks and non-GAAP on agent `1520e32`; GAAP and revenue on `eb4a438`.
 - **Consensus knows more.** It is set about 3 months after the agent's forecast date. Parity is the realistic bar, not a clean win.
 - **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge can't be filtered.
 - **Investigate is the least reliable mode** (0.775): multi-step planning is where the agent fails most.
-- **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation; evaluating and improving it is planned.
+- **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation; evaluating and improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
 - **LLM judges.** Retrieval relevance and sufficiency are judged by the teacher model and audited by a second model, not by people.
 
 <details>
