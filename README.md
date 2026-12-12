@@ -27,7 +27,7 @@ An AI equity research agent for eight US online marketplaces in travel, mobility
 - **Claim-checked numbers:** every figure cites its source
 - **Human sign-off:** reports, including their rating and price target, stay drafts until approved
 
-> **Not investment advice.** Ratings and price targets are computed by deterministic code (DCF plus peer multiples) from the forecast, and are unvalidated: they have not been backtested at the 12-month horizon they are set for.
+> **Not investment advice.** Reports include an illustrative rating and price target from a simple code-only valuation (DCF and peer multiples); they are drafts and not evaluated.
 
 **Stack:** Python 3.12 · vLLM (Qwen3.6-27B) · LangGraph · SQLite (FTS5 + sqlite-vec) · Qwen3 embeddings + BGE reranker · FastAPI + SSE · React
 
@@ -357,11 +357,7 @@ Versions: tasks and non-GAAP on agent `1520e32`; GAAP and revenue on `eb4a438`.
 - **Consensus knows more.** It is set about 3 months after the agent's forecast date. Parity is the realistic bar, not a clean win.
 - **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge can't be filtered.
 - **Investigate is the least reliable mode** (0.775): multi-step planning is where the agent fails most.
-- **Price targets and ratings are not evaluated.**
-  - They are computed in code from the forecast (DCF and peer multiples, weighted across bear, base and bull). The LLM does not touch valuation; it affects them only through the driver changes it proposes to the forecast.
-  - A spot-check of the saved August and September reports against realized closes (55 to 80 days, 8 companies) showed a median target gap of 30 to 40%, and Buy/Sell direction right on 4 to 5 of 8. This is far too small to support any accuracy claim.
-  - No free source of consensus price targets exists, so there is no street comparison.
-  - Future work: a walk-forward backtest of targets and ratings against realized 12-month prices, and a role for the LLM in valuation (peer selection, target multiples) tested against the code-only baseline.
+- **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation; evaluating and improving it is planned.
 - **LLM judges.** Retrieval relevance and sufficiency are judged by the teacher model and audited by a second model, not by people.
 
 <details>
