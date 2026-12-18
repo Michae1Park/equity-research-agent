@@ -24,22 +24,22 @@ An AI equity research agent covering eight US-listed online marketplaces in trav
 
 **The LLM reads, judges and writes. Code and checks handle everything that must be exact.** Four rules enforce this:
 
-1. **Point-in-time data:** every run sees only what was public before its as-of date (the date the analysis is "as of"). The model's own training knowledge can't be filtered ([Limitations](#limitations)).
+1. **Point-in-time data:** every run is given an as-of date and sees only what was public before it. The model's own training knowledge cannot be filtered ([Limitations](#limitations)).
 2. **Code-only math:** the LLM never does the arithmetic.
 3. **Claim-checked numbers:** every figure cites its source and is checked against it.
 4. **Human sign-off:** reports, including their rating and price target, stay drafts until approved.
 
 **Main results** ([evaluation](#evaluation)):
 
-| | What is measured | Agent | Consensus |
+| | What is measured | Agent | Analyst consensus |
 |---|---|---|---|
-| **Tasks passed** | Of 496 test tasks | **95%** | – |
-| **Evidence found** | Questions where the top 8 passages hold every needed figure, of 236 | **90%** | – |
-| **Revenue error** | Median against reported revenue, 24 forecasts | **2.5%** | 2.1% |
-| **GAAP EPS error** | Median against reported EPS, 12 quarters | **12.4%** | 17.8% |
-| **Non-GAAP EPS error** | Median against reported EPS, 5 quarters | **8.4%** | 5.3% |
+| **Answers correctly** | Share of 496 benchmark questions answered correctly: correct values, cited and verified, or a correct decline | **95%** | – |
+| **Finds the evidence** | Share of 236 filing questions where the 8 retrieved passages contain every figure needed | **90%** | – |
+| **Revenue error** | Median gap between forecast and reported revenue, over 24 company-quarters | **2.5%** | 2.1% |
+| **GAAP EPS error** | Median gap between forecast and reported GAAP EPS, over the 12 company-quarters where consensus is comparable | **12.4%** | 17.8% |
+| **Non-GAAP EPS error** | Median gap between forecast and reported non-GAAP EPS, over the 5 company-quarters where consensus is comparable | **8.4%** | 5.3% |
 
-*Forecasts cover 2026 Q1–Q3. Consensus was set about 3 months after our forecast date, so it had more information.*
+*Forecasts cover 2026 Q1–Q3. Each is made the day after the previous quarter's release and compared with the reported figure. Consensus was set about 3 months after our forecast date, so it had more information.*
 
 ### Modes
 
@@ -47,7 +47,7 @@ Every mode takes an as-of date.
 
 | Mode | You give | You get |
 |---|---|---|
-| **Ask** | A factual question | A cited, verified answer, or a decline when the filings can't support one |
+| **Ask** | A factual question | A cited, verified answer, or a decline when the filings cannot support one |
 | **Research** | A quantitative question | Model figures and up to 3 scenarios, with a view, confidence and proposed model changes |
 | **Investigate** | A question needing filings and the model | Ask and Research sub-runs merged into one claim-checked answer |
 | **Report** | A ticker | A 10-section earnings note (Markdown and PDF), a live-formula workbook and an evidence log |
