@@ -20,22 +20,26 @@
 
 ## Overview
 
-An AI equity research agent for eight US online marketplaces in travel, mobility and delivery (**BKNG, EXPE, ABNB, TRIP, UBER, LYFT, DASH, CART**). It answers questions from filings, forecasts and runs scenarios on a model built from operating drivers (volume, price per unit, take rate), and drafts earnings notes.
+An AI equity research agent covering eight US-listed online marketplaces in travel, mobility and delivery (**BKNG, EXPE, ABNB, TRIP, UBER, LYFT, DASH, CART**). It answers questions from filings, forecasts revenue and EPS with a driver-based model, runs scenarios on it, and drafts earnings notes.
 
-An LLM analyst is only useful if its numbers can be trusted. **The design lets the model read, judge and write, and keeps it away from what it gets wrong: arithmetic, uncited figures and information from the future.** Four rules enforce this:
+**The LLM reads, judges and writes. Code and checks handle everything that must be exact.** Four rules enforce this:
 
-1. **Point-in-time data:** every run sees only what was public before its as-of date.
+1. **Point-in-time data:** every run sees only what was public before its as-of date (the date the analysis is "as of"). The model's own training knowledge can't be filtered ([Limitations](#limitations)).
 2. **Code-only math:** the LLM never does the arithmetic.
 3. **Claim-checked numbers:** every figure cites its source and is checked against it.
 4. **Human sign-off:** reports, including their rating and price target, stay drafts until approved.
 
 **Main results** ([evaluation](#evaluation)):
-- **Answers correctly:** 0.950 pass@1 on 496 tasks, against 0.234 for the tools alone.
-- **Sharper EPS forecasts:** 17.9% median GAAP EPS error, against 24.3% for the same model without the LLM.
-- **Near the street on revenue:** 2.5% median error, against 2.1% for consensus, which is set about 3 months later.
-- **Weak spot:** Investigate, at 0.775.
 
-> **Not investment advice.** Ratings and price targets are illustrative drafts from a simple code-only valuation.
+| | What is measured | Agent | Consensus |
+|---|---|---|---|
+| **Tasks passed** | Of 496 test tasks | **95%** | – |
+| **Evidence found** | Questions where the top 8 passages hold every needed figure, of 236 | **90%** | – |
+| **Revenue error** | Median against reported revenue, 24 forecasts | **2.5%** | 2.1% |
+| **GAAP EPS error** | Median against reported EPS, 12 quarters | **12.4%** | 17.8% |
+| **Non-GAAP EPS error** | Median against reported EPS, 5 quarters | **8.4%** | 5.3% |
+
+*Forecasts cover 2026 Q1–Q3. Consensus was set about 3 months after our forecast date, so it had more information.*
 
 ### Modes
 
@@ -47,19 +51,6 @@ Every mode takes an as-of date.
 | **Research** | A quantitative question | Model figures and up to 3 scenarios, with a view, confidence and proposed model changes |
 | **Investigate** | A question needing filings and the model | Ask and Research sub-runs merged into one claim-checked answer |
 | **Report** | A ticker | A 10-section earnings note (Markdown and PDF), a live-formula workbook and an evidence log |
-
-<details>
-<summary><b>Execution trace (Ask mode example)</b></summary>
-
-**Query:** `"What was Uber's gross bookings growth in Q2 2026 and what drove it?"` (`as_of = 2026-11-12`)
-
-1. **KPI lookup**<br>Retrieves Q2 2026 and Q2 2025 gross bookings from structured KPI tables tied to Uber's earnings release, ignoring anything filed on or after `2026-11-12`.
-2. **Deterministic math**<br>Computes year-over-year growth with the calculator tool instead of letting the model do the arithmetic.
-3. **Qualitative retrieval**<br>Runs hybrid search (keyword + dense, fused with RRF, then reranked) over the Q2 2026 release for the drivers (trips, monthly active consumers, segments).
-4. **Structured synthesis**<br>Submits the answer through a typed answer tool, in which every numeric claim cites a `kpi_id` or `chunk_id`.
-5. **Claim verification and review**<br>Checks each claimed figure against its cited source and tags it `verified`, `calculated`, `cited` or `unverified`. Unverified claims and uncited numbers go back to the model for one revision; whatever is still unverified is shown in the UI, not hidden.
-
-</details>
 
 <p align="center"><br><b>Ask</b><br></p>
 
@@ -390,6 +381,19 @@ ABNB Q1 has no GAAP EPS actual in the data.
 2. **Deterministic computation**<br>The model never computes ratios, growth rates or valuation multiples itself. All financial math runs in Python, with integrity checks on the history (balance, quarters sum, Q4 ties, segments).
 3. **Claim auditing**<br>Every number must cite a chunk, KPI, guidance record or model id, and Research's proposed changes must cite the evidence behind them. A claim that fails the check gets one revision; if it still fails, it is shown as unverified, never silently dropped.
 4. **Human sign-off**<br>A report, with its rating and price target, stays a draft until a human approves it. Research proposes model changes and tests them in scratch scenarios, but never writes them to the saved model.
+
+</details>
+
+<details>
+<summary><b>Worked example: one Ask query, end to end</b></summary>
+
+**Query:** `"What was Uber's gross bookings growth in Q2 2026 and what drove it?"` (`as_of = 2026-11-12`)
+
+1. **KPI lookup (rule 1)**<br>Retrieves Q2 2026 and Q2 2025 gross bookings from structured KPI tables tied to Uber's earnings release, ignoring anything filed on or after `2026-11-12`.
+2. **Deterministic math (rule 2)**<br>Computes year-over-year growth with the calculator tool instead of letting the model do the arithmetic.
+3. **Qualitative retrieval**<br>Runs hybrid search (keyword + dense, fused with RRF, then reranked) over the Q2 2026 release for the drivers (trips, monthly active consumers, segments).
+4. **Structured synthesis**<br>Submits the answer through a typed answer tool, in which every numeric claim cites a `kpi_id` or `chunk_id`.
+5. **Claim verification and review (rule 3)**<br>Checks each claimed figure against its cited source and tags it `verified`, `calculated`, `cited` or `unverified`. Unverified claims and uncited numbers go back to the model for one revision; whatever is still unverified is shown in the UI, not hidden.
 
 </details>
 
