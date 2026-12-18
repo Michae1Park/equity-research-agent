@@ -140,11 +140,11 @@ Safety checks cover prompt injection, false premises, out-of-coverage questions,
 <summary><b>Full retrieval metrics, ablation and judge audit</b></summary>
 
 **The retriever:**
-1. splits the question into sub-questions;
-2. runs keyword (FTS5) and dense (Qwen3-Embedding-0.6B) search;
-3. fuses them with RRF;
-4. reranks with bge-reranker-v2-m3;
-5. merges into 8 parent chunks.
+1. Splits the question into sub-questions.
+2. Runs keyword (FTS5) and dense (Qwen3-Embedding-0.6B) search.
+3. Fuses them with RRF.
+4. Reranks with bge-reranker-v2-m3.
+5. Merges into 8 parent chunks.
 
 The agent passes company and period filters.
 
@@ -214,9 +214,9 @@ Walk-forward forecasts for 2026 Q1–Q3. Each is made the day after the previous
 
 | Column | Values |
 |---|---|
-| **Ballpark** | **O** if the error is within ±2% for revenue, or ±10% for EPS (±$0.05 when EPS is near zero); **X** otherwise |
+| **Ballpark** | **O** if the error is within ±2% for revenue, or ±10% for EPS (±$0.05 when EPS is near zero). **X** otherwise |
 | **Accuracy**<br>(agent vs. consensus) | **agent > consensus:** the agent is closer to the actual by more than a quarter of the ballpark<br>**agent ≈ consensus:** on par, within a quarter of the ballpark of each other (0.5% for revenue, 2.5% for EPS)<br>**agent < consensus:** consensus is closer by more than a quarter of the ballpark |
-| **Clear miss** | **X:** missed the ballpark, and the agent's error exceeds consensus's by at least a full ballpark (2% for revenue; 10% or $0.05 for EPS). The street was clearly closer |
+| **Clear miss** | **X:** missed the ballpark, and the agent's error exceeds consensus's by at least a full ballpark (2% for revenue, 10% or $0.05 for EPS). The street was clearly closer |
 
 **Why these ballparks:**
 - **They are at or tighter than the street's own typical miss:** consensus's median error is 2.1% on revenue and 17.8% on same-basis EPS. "Within" means at least as close as the street usually gets.
@@ -350,7 +350,7 @@ ABNB Q1 has no GAAP EPS actual in the data.
 - **Consensus knows more.** It is set about 3 months after the agent's forecast date.
 - **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge can't be filtered.
 - **Investigate is the least reliable mode** (0.775).
-- **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation; evaluating and improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
+- **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation. Evaluating and improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
 - **LLM judges.** Retrieval relevance and sufficiency are judged by the teacher model and audited by a second model, not by people.
 
 <details>
@@ -360,9 +360,9 @@ ABNB Q1 has no GAAP EPS actual in the data.
 - **Task scoring:** rule-based checks on values, citations, claim verification and declines, on a frozen benchmark (ERA-Bench 1.1.0, Claude-verified tasks). Tasks that need judgment are excluded from these numbers.
 - **Baselines:** the 0.234 tools-and-harness baseline was measured on the earlier 480-task set. The 31.5% rules baseline is for KPI and guidance extraction.
 - **Confidence intervals:** 95%, bootstrap over tasks or questions.
-- **Ballparks:** revenue ±2%; EPS ±10% or ±$0.05, whichever is larger. "Same-basis" means Alpha Vantage's reported EPS is within 5% of the company's actual on that basis.
-- **Ensembling:** 3 independent agent runs per forecast; each driver is averaged, and a run that didn't change a driver counts as its default.
-- **Versions:** tasks and non-GAAP on agent `1520e32`; GAAP and revenue on `eb4a438`.
+- **Ballparks:** revenue ±2%, EPS ±10% or ±$0.05, whichever is larger. "Same-basis" means Alpha Vantage's reported EPS is within 5% of the company's actual on that basis.
+- **Ensembling:** 3 independent agent runs per forecast. Each driver is averaged, and a run that did not change a driver counts as its default.
+- **Versions:** tasks and non-GAAP use agent `1520e32`, and GAAP and revenue use `eb4a438`.
 
 </details>
 
@@ -379,7 +379,7 @@ ABNB Q1 has no GAAP EPS actual in the data.
 
 1. **Point-in-time isolation**<br>Every read of the SQLite store goes through the AsOf filter, so nothing filed on or after the as-of date is visible to text search, XBRL facts or market series.
 2. **Deterministic computation**<br>The model never computes ratios, growth rates or valuation multiples itself. All financial math runs in Python, with integrity checks on the history (balance, quarters sum, Q4 ties, segments).
-3. **Claim auditing**<br>Every number must cite a chunk, KPI, guidance record or model id, and Research's proposed changes must cite the evidence behind them. A claim that fails the check gets one revision; if it still fails, it is shown as unverified, never silently dropped.
+3. **Claim auditing**<br>Every number must cite a chunk, KPI, guidance record or model id, and Research's proposed changes must cite the evidence behind them. A claim that fails the check gets one revision. If it still fails, it is shown as unverified, never silently dropped.
 4. **Human sign-off**<br>A report, with its rating and price target, stays a draft until a human approves it. Research proposes model changes and tests them in scratch scenarios, but never writes them to the saved model.
 
 </details>
@@ -393,7 +393,7 @@ ABNB Q1 has no GAAP EPS actual in the data.
 2. **Deterministic math (rule 2)**<br>Computes year-over-year growth with the calculator tool instead of letting the model do the arithmetic.
 3. **Qualitative retrieval**<br>Runs hybrid search (keyword + dense, fused with RRF, then reranked) over the Q2 2026 release for the drivers (trips, monthly active consumers, segments).
 4. **Structured synthesis**<br>Submits the answer through a typed answer tool, in which every numeric claim cites a `kpi_id` or `chunk_id`.
-5. **Claim verification and review (rule 3)**<br>Checks each claimed figure against its cited source and tags it `verified`, `calculated`, `cited` or `unverified`. Unverified claims and uncited numbers go back to the model for one revision; whatever is still unverified is shown in the UI, not hidden.
+5. **Claim verification and review (rule 3)**<br>Checks each claimed figure against its cited source and tags it `verified`, `calculated`, `cited` or `unverified`. Unverified claims and uncited numbers go back to the model for one revision. Whatever is still unverified is shown in the UI, not hidden.
 
 </details>
 
@@ -405,8 +405,8 @@ ABNB Q1 has no GAAP EPS actual in the data.
 | **Data plane** (offline build) | **Acquisition** | Fetches 10-Ks, 10-Qs, earnings releases (8-K Ex. 99.1), proxies, Form 4s, XBRL company facts, prices, FRED/ALFRED macro, the equity risk premium, BTS airline passengers and NYC TLC trips into a local cache |
 | | **Store** | One SQLite file holding chunks, FTS5, vectors, XBRL facts, extracted KPIs and guidance, market series and saved model versions, read only through the **AsOf** filter |
 | **Reasoning and compute** (runtime) | **Retrieval** | Keyword + dense search, fused with RRF, then reranked, over parent-child chunks of every filing |
-| | **Model engine** | A history model restated for stock splits and continuing operations, a driver-based forecast anchored to guidance, scratch scenarios, and a DCF plus peer-multiple valuation; optional non-GAAP EPS bridge |
-| | **Agent and planner** | • Tool-calling loop over strict-schema tools (search, financials, KPIs, guidance, calculator, saved reports, model view, scenarios, peers)<br>• Submits a typed answer with cited claims; failed claims get one review turn<br>• Research compacts older turns to fit long runs; each model size has its own prompt set<br>• Investigate splits a multi-part question into Ask and Research sub-runs and claim-checks the combined answer |
+| | **Model engine** | A history model restated for stock splits and continuing operations, a driver-based forecast anchored to guidance, scratch scenarios, a DCF plus peer-multiple valuation, and an optional non-GAAP EPS bridge |
+| | **Agent and planner** | • Tool-calling loop over strict-schema tools (search, financials, KPIs, guidance, calculator, saved reports, model view, scenarios, peers)<br>• Submits a typed answer with cited claims, and failed claims get one review turn<br>• Research compacts older turns to fit long runs, and each model size has its own prompt set<br>• Investigate splits a multi-part question into Ask and Research sub-runs and claim-checks the combined answer |
 | **Delivery** | **Report pipeline** | Eleven fixed steps (S1–S11), with the LLM only for events, forecast proposals (optionally voted across runs), debates and the write-up. Exports a note, a workbook whose formulas recalculate to Python's values, and a saved model version |
 | | **Web app** | FastAPI with server-sent events and a React UI: chat with a live trace, source drawer and Research's view and proposed changes, plus report generation and review |
 
@@ -473,9 +473,9 @@ era research report UBER --as-of 2026-08-06    # draft note, workbook and logs �
 era investigate "Compare Uber and Lyft Q2 2026 gross bookings growth and Q3 forecasts" --as-of 2026-08-06
 ```
 
-Free-form Ask and Research questions run in the web UI; their CLI scripts take gold question IDs ([Getting started §5](docs/GETTING_STARTED.md#5-ask-research-and-investigate)).
+Free-form Ask and Research questions run in the web UI. Their CLI scripts take gold question IDs ([Getting started §5](docs/GETTING_STARTED.md#5-ask-research-and-investigate)).
 
-**Web UI** (Ask, Research, Investigate, and Reports — requires the corpus from steps 2 and 4). `launch.sh` reuses a model server already on :8001, or starts one. `docker compose` starts its own, so stop yours first.
+**Web UI** (Ask, Research, Investigate, and Reports) requires the corpus from steps 2 and 4. `launch.sh` reuses a model server already on :8001, or starts one. `docker compose` starts its own, so stop yours first.
 
 ```bash
 scripts/launch.sh            # local: vLLM, API and UI together, UI at http://localhost:5173
