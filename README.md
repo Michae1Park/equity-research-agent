@@ -322,14 +322,16 @@ The driver model is the same model with no LLM proposals.
 - **Consensus knows more.** It is set about 3 months after the agent's forecast date.
 - **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge cannot be filtered.
 - **Investigate is the least reliable mode** (0.775).
+- **Research tasks are lookups** on the house model, so they test routing and faithful reporting. Forecasting judgment is tested in section 3.
 - **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation. Evaluating and improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
-- **LLM judges.** Retrieval relevance and sufficiency are judged by the teacher model and audited by a second model, not by people.
+- **LLM judge.** Retrieval relevance and sufficiency are judged by the model the agent runs on. A second model audited a sample and a person spot-checked it, but the verdicts were not reviewed in full.
+- **Gold sets are not human-reviewed.** Questions and evidence labels were drafted by the agent and checked by script. Extraction labels were cross-checked by independent methods.
 
 <details>
 <summary><b>Methods: leakage, scoring and statistics</b></summary>
 
 - **Point-in-time:** every run reads the store through the as-of filter. Forecasts are made the day after the prior release, and a leakage check confirms no input post-dates the forecast date.
-- **Task scoring:** rule-based checks on values, citations, claim verification and declines, on a frozen benchmark (ERA-Bench 1.1.0, Claude-verified tasks). Tasks that need judgment are excluded from these numbers.
+- **Task scoring:** rule-based checks on values, citations, claim verification and declines, on a frozen benchmark (ERA-Bench 1.1.0, model-verified tasks). Tasks that need judgment are excluded from these numbers. The benchmark and its scoring harness are kept in a [separate repository](https://github.com/Michae1Park/era-eval-and-distill).
 - **Baselines:** the 31.5% rules baseline is for KPI and guidance extraction.
 - **Confidence intervals:** 95%, bootstrap over tasks or questions.
 - **Ballparks:** revenue ±2%, EPS ±10% or ±$0.05, whichever is larger. "Same-basis" means Alpha Vantage's reported EPS is within 5% of the company's actual on that basis.
@@ -376,12 +378,25 @@ The driver model is the same model with no LLM proposals.
 | Subsystem | Layer | What it does |
 |---|---|---|
 | **Data plane** (offline build) | **Acquisition** | Fetches 10-Ks, 10-Qs, earnings releases (8-K Ex. 99.1), proxies, Form 4s, XBRL company facts, prices, FRED/ALFRED macro, the equity risk premium, BTS airline passengers and NYC TLC trips into a local cache |
-| | **Store** | One SQLite file holding chunks, FTS5, vectors, XBRL facts, extracted KPIs and guidance, market series and saved model versions, read only through the **AsOf** filter |
+| | **Store** | One SQLite file holding chunks, keyword index, vectors, XBRL facts, extracted KPIs and guidance, market series and saved model versions, read only through the **AsOf** filter |
 | **Reasoning and compute** (runtime) | **Retrieval** | Keyword + dense search, fused with RRF, then reranked, over parent-child chunks of every filing |
 | | **Model engine** | A history model restated for stock splits and continuing operations, a driver-based forecast anchored to guidance, scratch scenarios, a DCF plus peer-multiple valuation, and an optional non-GAAP EPS bridge |
 | | **Agent and planner** | • Tool-calling loop over strict-schema tools (search, financials, KPIs, guidance, calculator, saved reports, model view, scenarios, peers)<br>• Submits a typed answer with cited claims, and failed claims get one review turn<br>• Research compacts older turns to fit long runs, and each model size has its own prompt set<br>• Investigate splits a multi-part question into Ask and Research sub-runs and claim-checks the combined answer |
 | **Delivery** | **Report pipeline** | Eleven fixed steps (S1–S11), with the LLM only for events, forecast proposals (optionally voted across runs), debates and the write-up. Exports a note, a workbook whose formulas recalculate to Python's values, and a saved model version |
 | | **Web app** | FastAPI with server-sent events and a React UI: chat with a live trace, source drawer and Research's view and proposed changes, plus report generation and review |
+
+</details>
+
+<details>
+<summary><b>Retrieval pipeline: from question to 8 passages</b></summary>
+
+1. Splits the question into sub-questions.
+2. Runs keyword (BM25) and dense (Qwen3-Embedding-0.6B) search.
+3. Fuses them with RRF.
+4. Reranks with bge-reranker-v2-m3.
+5. Merges into 8 parent chunks.
+
+The agent passes company and period filters.
 
 </details>
 
