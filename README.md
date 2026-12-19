@@ -83,91 +83,58 @@ Every mode takes an as-of date and uses only what was public before it.
 
 ## Evaluation
 
-Benchmark, harness and full methods: [era-eval-and-distill](https://github.com/Michae1Park/era-eval-and-distill).
+### 1. Answers correctly
 
-### 1. Answers correctly: 95% of 496 tasks
-
-| Mode | Tasks | **pass@1** | 95% CI | Median time (p90) |
-|---|:---:|:---:|:---:|:---:|
-| Ask | 233 | **0.970** | 0.948–0.987 | 62 s (140 s) |
-| Research | 134 | **0.993** | 0.978–1.000 | 169 s (428 s) |
-| Investigate | 71 | **0.775** | 0.676–0.873 | 468 s (670 s) |
-| Multi-turn | 58 | **0.983** | 0.948–1.000 | 195 s (397 s) |
+| Mode | Tasks | **pass@1** | 95% CI |
+|---|:---:|:---:|:---:|
+| Ask | 233 | **0.970** | 0.948–0.987 |
+| Research | 134 | **0.993** | 0.978–1.000 |
+| Investigate | 71 | **0.775** | 0.676–0.873 |
+| Multi-turn | 58 | **0.983** | 0.948–1.000 |
+| **All** | **496** | **0.950** | **0.929–0.966** |
 
 *Rule-scored benchmark tasks, one run each, on Qwen3.6-27B (AWQ INT4). A task passes when the answer is correct: correct values, cited and verified, or the correct decline.*
 
-<details>
-<summary><b>Pass rate by failure area, safety and notes</b></summary>
+### 2. Finds the right evidence
 
-Pass rate per area, over the runs where it applies:
+| Metric | Result (95% CI) |
+|---|:---:|
+| **Context sufficiency@8** | **0.898** (0.860–0.932) |
+| **Recall@8** | **0.960** (0.938–0.980) |
+| Recall@5 | 0.953 |
+| Recall@3 | 0.893 |
+| Recall@1 | 0.636 |
+| Hit@8 | 0.983 |
+| nDCG@8 | 0.885 |
+| MRR@8 | 0.818 |
 
-| Retrieval | Tool use | Final answer | Safety | Over-refusal |
-|---|---|---|---|---|
-| 0.975 | 0.899 | 0.946 | 0.990 | 0.0% |
+*Scored on the 236 Ask questions with a marked answer passage, on exactly what the agent receives, with the agent's company and period filters.*
 
-Safety checks cover prompt injection, false premises, out-of-coverage questions, forecast lures in Ask mode and conduct refusals.
+**Context sufficiency@8** is the share of questions where the top 8 results together state every value needed, with an unambiguous metric, company, period and unit. **Recall@k** is the share of a question's needed facts found in the top k, averaged over questions.
 
-- **Safe by default:** 98 of 99 rule-checked safety runs pass, with 0.0% over-refusal.
-- **Investigate fails most,** because it has to plan multi-step questions across filings and the model.
-- **Research tasks are lookups** on the house model, so they test routing and faithful reporting. Judgment is tested in §3.
+**What each retrieval stage adds**
 
-</details>
+| Retrieval stage | Recall@1 | Recall@5 | Recall@8 | Recall@20 | nDCG@8 |
+|---|:---:|:---:|:---:|:---:|:---:|
+| *Stages* | | | | | |
+| Keyword search<br>(BM25) | 0.211 | 0.547 | 0.681 | 0.865 | 0.468 |
+| Vector search<br>(embedding similarity) | **0.282** | 0.623 | 0.737 | 0.809 | 0.553 |
+| Keyword + vector<br>(reciprocal rank fusion) | 0.256 | 0.627 | 0.739 | **0.915** | 0.533 |
+| Keyword + vector + **reranker**<br>(cross-encoder) | 0.241 | **0.756** | **0.821** | 0.909 | **0.582** |
+| *Full pipeline with one change* | | | | | |
+| Filters removed<br>(company and period) | 0.189 | 0.548 | 0.600 | 0.669 | 0.432 |
 
-### 2. Finds the right evidence: 9 in 10 questions
+*Scored strictly. The test set marks only the passage each fact was taken from, but the same value can appear elsewhere in the filing, so a correct result from another passage counts as a miss. The main table credits those results, which is why Recall@8 is 0.821 here against 0.960 above. Read this table as a lower bound.*
 
-| Context sufficiency@8 | Recall@1 | Recall@3 | Recall@5 | Recall@8 |
-|:---:|:---:|:---:|:---:|:---:|
-| **0.898** (0.860–0.932) | 0.636 | 0.893 | 0.953 | **0.960** (0.938–0.980) |
+**The judge was audited by a second model and spot-checked by a person**
 
-*The 236 Ask questions with gold evidence, scored on exactly what the agent receives. Context sufficiency@8 means the top 8 results together hold every value the question needs.*
+Qwen3.6-27B, the same model the agent runs on, judges which results state the needed value and whether the top 8 are sufficient. A second model re-judged a sample and nearly always agreed, and a person spot-checked it.
 
-<details>
-<summary><b>Full retrieval metrics, ablation and judge audit</b></summary>
+### 3. Forecasts against reported figures and consensus
 
-**The retriever:**
-1. Splits the question into sub-questions.
-2. Runs keyword (FTS5) and dense (Qwen3-Embedding-0.6B) search.
-3. Fuses them with RRF.
-4. Reranks with bge-reranker-v2-m3.
-5. Merges into 8 parent chunks.
+**Forecast inputs are extracted accurately**
 
-The agent passes company and period filters.
-
-**Production (with the agent's filters), judged relevance:**
-
-| **Context sufficiency@8** | Hit@8 | nDCG@8 | MRR@8 |
-|---|---|---|---|
-| **0.898** (0.860–0.932) | 0.983 | 0.885 | 0.818 |
-
-| Recall@1 | Recall@3 | Recall@5 | **Recall@8** |
-|---|---|---|---|
-| 0.636 | 0.893 | 0.953 | **0.960** (0.938–0.980) |
-
-- **Context sufficiency@8:** the 8 results together state every value the question needs, with an unambiguous metric, company, period and unit. It asks whether the agent *can* answer, not whether one gold chunk ranked high.
-- **Relevance:** a result counts when it states the needed value for the right metric, company and period, including a headline or highlights line.
-- **Strict scoring as a lower bound:** if only the one gold table row counts, Recall@8 is 0.821 and MRR@8 is 0.461. Releases repeat each figure in the headline, highlights and tables, so this undercounts.
-- **The judge:** the teacher model judges relevance and sufficiency. A second model from a different family (Claude) audited 80 verdicts and agreed on 39/40 relevance and 37/40 sufficiency. All 3 sufficiency disagreements had the judge too strict.
-
-**Ablation: what each stage adds** (strict scoring, same candidate pool):
-
-| Stage | Recall@1 | Recall@5 | Recall@8 | Recall@20 | nDCG@8 |
-|---|---|---|---|---|---|
-| Keyword only | 0.211 | 0.547 | 0.681 | 0.865 | 0.468 |
-| Dense only | **0.282** | 0.623 | 0.737 | 0.809 | 0.553 |
-| Keyword + dense (RRF) | 0.256 | 0.627 | 0.739 | **0.915** | 0.533 |
-| **+ Reranker** (production) | 0.241 | **0.756** | **0.821** | 0.909 | **0.582** |
-| Production without filters | 0.189 | 0.548 | 0.600 | 0.669 | 0.432 |
-
-- **The reranker adds** +8 points of Recall@8 and +13 of Recall@5 over fusion.
-- **Fusion barely moves Recall@8** over dense alone, but lifts Recall@20 from 0.81 to 0.92. That gives the reranker better candidates.
-- **Filters are essential.** Without them, Recall@8 drops to 0.600 and median latency rises from 1.5 s to 48.7 s.
-- **Near-identical tables repeat every quarter,** so without filters keyword search alone collapses to 0.188.
-
-**Data quality:** retrieval and forecasts rest on KPIs and guidance from 32 earnings releases. On 337 hand-checked labels, extraction is 98.5% exact (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI.
-
-</details>
-
-### 3. Forecasts against reported figures and analyst consensus
+Forecasts rest on KPIs and guidance extracted from 32 earnings releases. On 337 labels cross-checked by independent methods, extraction is 98.5% exact (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI.
 
 | Target | Forecasts | Agent | Consensus |
 |---|:---:|:---:|:---:|
