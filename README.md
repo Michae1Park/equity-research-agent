@@ -436,7 +436,10 @@ The driver model is the same model with no LLM proposals.
 **Requirements:** Linux or macOS · Python 3.12 + [uv](https://docs.astral.sh/uv/) · ~40 GB GPU for the default 27B model · LibreOffice and Chrome or Chromium (note PDF and workbook check)<br>
 **Keys:** your own free SEC User-Agent, Tiingo and FRED keys ([all requirements](docs/GETTING_STARTED.md#requirements))
 
-### 1. Install and configure
+<details>
+<summary><b>Steps: install, build the corpus, start the model, run it</b></summary>
+
+**1. Install and configure**
 
 ```bash
 git clone https://github.com/Michae1Park/equity-research-agent.git && cd equity-research-agent
@@ -446,27 +449,27 @@ era setup                                   # your SEC, Tiingo and FRED credenti
 export ERA_COMPANIES=companies.yaml         # the eight-company corpus
 ```
 
-### 2. Build the corpus
+**2. Build the corpus**
 
 ```bash
 era fetch && era fetch --market             # filings, XBRL facts, market and macro series
 era build --stage chunk --stage load --stage facts --stage market --stage embed   # embed needs the GPU free
 ```
 
-### 3. Start the model server (terminal 1)
+**3. Start the model server (terminal 1)**
 
 ```bash
 scripts/serve_vllm.sh qwen3.6-27b-fp8       # other GPU sizes: docs/SERVING.md
 ```
 
-### 4. Extract KPIs and guidance (terminal 2)
+**4. Extract KPIs and guidance (terminal 2)**
 
 ```bash
 python experiments/v4/extract_pilot.py --releases all   # needs the model server from step 3
 era build --stage kpis
 ```
 
-### 5. Run it
+**5. Run it**
 
 **CLI** (needs the model server from step 3):
 
@@ -484,8 +487,7 @@ scripts/launch.sh            # local: vLLM, API and UI together, UI at http://lo
 docker compose up --build    # containers: vLLM, API and UI together, UI at http://localhost:8000
 ```
 
-<details>
-<summary><b>Once open: what you can do</b></summary>
+**Once open: what you can do**
 
 - **Chat:** Pick a mode, set the as-of date, and ask (e.g., Ask mode with as-of `2026-11-12`: *"What was Uber's gross bookings growth in Q2 2026 and what drove it?"*). Every answer renders a live execution trace and an interactive source drawer, and Research answers end with a view, confidence and proposed model changes. Follow-ups (*"And Lyft?"*, *"Now the bear case."*) carry the earlier turns' context.
 - **Reports:** Generate a draft earnings note for any covered ticker and review the output.
