@@ -22,35 +22,7 @@
 
 An AI equity research agent covering eight US-listed online marketplaces in travel, mobility and delivery (**BKNG, EXPE, ABNB, TRIP, UBER, LYFT, DASH, CART**). It answers questions from filings, forecasts revenue and EPS with a driver-based model, runs scenarios on it, and drafts earnings notes.
 
-**The LLM reads, judges and writes. Code and checks handle everything that must be exact.** Four rules enforce this:
-
-1. **Point-in-time data:** every run is given an as-of date and sees only what was public before it. The model's own training knowledge cannot be filtered ([Limitations](#limitations)).
-2. **Code-only math:** the LLM never does the arithmetic.
-3. **Claim-checked numbers:** every figure cites its source and is checked against it.
-4. **Human sign-off:** reports, including their rating and price target, stay drafts until approved.
-
-**Main results** ([evaluation](#evaluation)):
-
-| | What is measured | Agent | Analyst consensus |
-|---|---|:---:|:---:|
-| **Answers correctly** | Share of 496 benchmark questions answered correctly: correct values, cited and verified, or a correct decline | **95%** | – |
-| **Finds the evidence** | Share of 236 filing questions where the 8 retrieved passages contain every figure needed | **90%** | – |
-| **Revenue error** | Median gap between forecast and reported revenue, over 24 company-quarters | **2.5%** | 2.1% |
-| **GAAP EPS error** | Median gap between forecast and reported GAAP EPS, over the 12 company-quarters where consensus is comparable | **12.4%** | 17.8% |
-| **Non-GAAP EPS error** | Median gap between forecast and reported non-GAAP EPS, over the 5 company-quarters where consensus is comparable | **8.4%** | 5.3% |
-
-*Forecasts cover 2026 Q1–Q3. Each is made the day after the previous quarter's release and compared with the reported figure. Consensus was set about 3 months after our forecast date, so it had more information.*
-
-### Modes
-
-Every mode takes an as-of date.
-
-| Mode | You give | You get |
-|---|---|---|
-| **Ask** | A factual question | A cited, verified answer, or a decline when the filings cannot support one |
-| **Research** | A quantitative question | Model figures and up to 3 scenarios, with a view, confidence and proposed model changes |
-| **Investigate** | A question needing filings and the model | Ask and Research sub-runs merged into one claim-checked answer |
-| **Report** | A ticker | A 10-section earnings note (Markdown and PDF), a live-formula workbook and an evidence log |
+### Demos
 
 <p align="center"><br><b>Ask</b><br></p>
 
@@ -66,7 +38,7 @@ Every mode takes an as-of date.
   <img src="docs/img/demo-research-v2.gif" alt="Research mode conversation: the agent forecasts Uber's Q3 2026 revenue from the model against gross bookings guidance, then follows up with 'And Lyft?' and 'Now give me the bear case for Lyft.', carrying the context across turns; each answer ends with the agent's view, its confidence and what would change its mind" width="820">
 </p>
 
-<p align="center"><i>Uber's Q3 revenue forecast against guidance, then "And Lyft?", then a Lyft bear case through to EPS, price target and rating.</i></p>
+<p align="center"><i>Forecasts Uber's Q3 revenue against guidance, repeats the forecast for Lyft, then runs a Lyft bear case and shows its effect on EPS, price target and rating. Each turn builds on the last.</i></p>
 
 <p align="center"><br><b>Report</b><br></p>
 
@@ -74,7 +46,38 @@ Every mode takes an as-of date.
   <img src="docs/img/demo-report.gif" alt="Reports page: the UBER Q2 2026 earnings-update note scrolled from the executive summary through results, debates and the financial summary" width="820">
 </p>
 
-<p align="center"><i>Filing-based figures are real. Price-based figures (rating, target, multiples) are placeholders, because prices are licensed.</i></p>
+<p align="center"><i>The UBER Q2 2026 earnings note. Figures from filings are as reported. Price-based figures (rating, target, multiples) are placeholders in this demo, because market prices are licensed.</i></p>
+
+### Modes
+
+Every mode takes an as-of date and uses only what was public before it.
+
+| Mode | You give | You get |
+|---|---|---|
+| **Ask** | A factual question | A cited, verified answer, or a decline when the filings cannot support one |
+| **Research** | A forecast or what-if question | Forecast figures and what-if scenarios. The agent adds its conclusion, how confident it is and the model assumptions it would change |
+| **Investigate** | A question that mixes reported facts and forecasts | One answer that combines an Ask lookup with a Research forecast, with every figure checked |
+| **Report** | A ticker | A 10-section earnings note (Markdown and PDF), a live-formula workbook and an evidence log. The note stays a draft until a reviewer approves it |
+
+### Design rules
+
+**The LLM reads, judges and writes. Code and checks handle everything that must be exact.** Three rules enforce this:
+
+1. **Point-in-time data:** every run is given an as-of date and sees only what was public before it. The model's own training knowledge cannot be filtered ([Limitations](#limitations)).
+2. **Code-only math:** the LLM never does the arithmetic.
+3. **Claim-checked numbers:** every figure cites its source and is checked against it.
+
+### Main results
+
+| | What is measured | Agent | Analyst consensus |
+|---|---|:---:|:---:|
+| **Answers correctly** | Share of 496 benchmark questions answered correctly: correct values, cited and verified, or a correct decline | **95%** | – |
+| **Finds the evidence** | Share of 236 filing questions where the 8 retrieved passages contain every figure needed | **90%** | – |
+| **Revenue error** | Median gap between forecast and reported revenue, over 24 company-quarters | **2.5%** | 2.1% |
+| **GAAP EPS error** | Median gap between forecast and reported GAAP EPS, over the 12 company-quarters where consensus is comparable | **12.4%** | 17.8% |
+| **Non-GAAP EPS error** | Median gap between forecast and reported non-GAAP EPS, over the 5 company-quarters where consensus is comparable | **8.4%** | 5.3% |
+
+*Forecasts cover 2026 Q1–Q3. Each is made the day after the previous quarter's release and compared with the reported figure. Consensus was set about 3 months after our forecast date, so it had more information. Full tables: [Evaluation](#evaluation).*
 
 ---
 
@@ -377,12 +380,13 @@ The driver model is the same model with no LLM proposals.
 </p>
 
 <details>
-<summary><b>Architectural invariants: point-in-time data, code-only math, claim checks, human sign-off</b></summary>
+<summary><b>Architectural invariants: point-in-time data, code-only math, claim checks</b></summary>
 
 1. **Point-in-time isolation**<br>Every read of the SQLite store goes through the AsOf filter, so nothing filed on or after the as-of date is visible to text search, XBRL facts or market series.
 2. **Deterministic computation**<br>The model never computes ratios, growth rates or valuation multiples itself. All financial math runs in Python, with integrity checks on the history (balance, quarters sum, Q4 ties, segments).
 3. **Claim auditing**<br>Every number must cite a chunk, KPI, guidance record or model id, and Research's proposed changes must cite the evidence behind them. A claim that fails the check gets one revision. If it still fails, it is shown as unverified, never silently dropped.
-4. **Human sign-off**<br>A report, with its rating and price target, stays a draft until a human approves it. Research proposes model changes and tests them in scratch scenarios, but never writes them to the saved model.
+
+**Review status:** a report, with its rating and price target, stays a draft until a human approves it. Research proposes model changes and tests them in scratch scenarios, but never writes them to the saved model.
 
 </details>
 
