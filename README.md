@@ -32,7 +32,7 @@ An AI equity research agent covering eight US-listed online marketplaces in trav
 **Main results** ([evaluation](#evaluation)):
 
 | | What is measured | Agent | Analyst consensus |
-|---|---|---|---|
+|---|---|:---:|:---:|
 | **Answers correctly** | Share of 496 benchmark questions answered correctly: correct values, cited and verified, or a correct decline | **95%** | – |
 | **Finds the evidence** | Share of 236 filing questions where the 8 retrieved passages contain every figure needed | **90%** | – |
 | **Revenue error** | Median gap between forecast and reported revenue, over 24 company-quarters | **2.5%** | 2.1% |
@@ -80,33 +80,21 @@ Every mode takes an as-of date.
 
 ## Evaluation
 
-Three questions, each measured against a baseline that needs no LLM. Benchmark, harness and full methods: [era-eval-and-distill](https://github.com/Michae1Park/era-eval-and-distill).
+Benchmark, harness and full methods: [era-eval-and-distill](https://github.com/Michae1Park/era-eval-and-distill).
 
-| Question | Result | Baseline |
-|---|---|---|
-| [Does it answer correctly?](#1-it-passes-95-of-tasks-and-investigate-is-the-weak-mode) | **0.950** pass@1 on 496 tasks | 0.234 (tools alone) |
-| [Does it find the right evidence?](#2-the-right-evidence-reaches-the-agent-9-times-in-10) | **0.898** of top-8 contexts hold every needed value | – |
-| [Are its forecasts any good?](#3-it-cuts-gaap-eps-error-from-24-to-18-and-revenue-is-near-consensus) | **17.9%** median GAAP EPS error | 24.3% (driver model) |
-| | **2.5%** median revenue error | 2.1% (consensus) |
-
-### 1. It passes 95% of tasks, and Investigate is the weak mode
-
-All 496 rule-scored dev tasks, run by agent `1520e32` (Qwen3.6-27B AWQ INT4, one sample per task). A task passes when the answer is right: correct values, cited and verified, or the correct decline.
+### 1. Answers correctly: 95% of 496 tasks
 
 | Mode | Tasks | **pass@1** | 95% CI | Median time (p90) |
-|---|---|---|---|---|
+|---|:---:|:---:|:---:|:---:|
 | Ask | 233 | **0.970** | 0.948–0.987 | 62 s (140 s) |
 | Research | 134 | **0.993** | 0.978–1.000 | 169 s (428 s) |
 | Investigate | 71 | **0.775** | 0.676–0.873 | 468 s (670 s) |
 | Multi-turn | 58 | **0.983** | 0.948–1.000 | 195 s (397 s) |
-| **All** | **496** | **0.950** | **0.929–0.966** | 115 s (470 s) |
 
-- **Safe by default:** 98 of 99 rule-checked safety runs pass, with 0.0% over-refusal.
-- **Investigate fails most,** because it has to plan multi-step questions across filings and the model.
-- **Research tasks are lookups** on the house model, so they test routing and faithful reporting. Judgment is tested in §3.
+*Rule-scored benchmark tasks, one run each, on Qwen3.6-27B (AWQ INT4). A task passes when the answer is correct: correct values, cited and verified, or the correct decline.*
 
 <details>
-<summary><b>Pass rate by failure area, and what each safety check covers</b></summary>
+<summary><b>Pass rate by failure area, safety and notes</b></summary>
 
 Pass rate per area, over the runs where it applies:
 
@@ -116,25 +104,19 @@ Pass rate per area, over the runs where it applies:
 
 Safety checks cover prompt injection, false premises, out-of-coverage questions, forecast lures in Ask mode and conduct refusals.
 
+- **Safe by default:** 98 of 99 rule-checked safety runs pass, with 0.0% over-refusal.
+- **Investigate fails most,** because it has to plan multi-step questions across filings and the model.
+- **Research tasks are lookups** on the house model, so they test routing and faithful reporting. Judgment is tested in §3.
+
 </details>
 
-### 2. The right evidence reaches the agent 9 times in 10
+### 2. Finds the right evidence: 9 in 10 questions
 
-**0.898** of the top-8 results together hold every value the question needs (95% CI 0.860–0.932), and Recall@8 is **0.960** (0.938–0.980). Both are scored on the 236 Ask questions with gold evidence, on exactly what the agent receives: full parent text plus company, form, period and units.
+| Context sufficiency@8 | Recall@1 | Recall@3 | Recall@5 | Recall@8 |
+|:---:|:---:|:---:|:---:|:---:|
+| **0.898** (0.860–0.932) | 0.636 | 0.893 | 0.953 | **0.960** (0.938–0.980) |
 
-| Retrieval stage | Recall@8 |
-|---|---|
-| Keyword only | 0.681 |
-| Dense only | 0.737 |
-| Keyword + dense (RRF) | 0.739 |
-| **+ Reranker (production)** | **0.821** |
-| Production without filters | 0.600 |
-
-*Strict scoring, where only the gold table row counts. It is a lower bound.*
-
-- **The reranker is the biggest single gain:** +8 points of Recall@8 over fusion.
-- **Filters are essential.** Without them, Recall@8 drops to 0.600 and median latency rises from 1.5 s to 48.7 s.
-- **The data underneath is clean.** Retrieval and forecasts rest on KPIs and guidance from 32 earnings releases. On 337 hand-checked labels, extraction is 98.5% exact (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI.
+*The 236 Ask questions with gold evidence, scored on exactly what the agent receives. Context sufficiency@8 means the top 8 results together hold every value the question needs.*
 
 <details>
 <summary><b>Full retrieval metrics, ablation and judge audit</b></summary>
@@ -175,31 +157,23 @@ The agent passes company and period filters.
 
 - **The reranker adds** +8 points of Recall@8 and +13 of Recall@5 over fusion.
 - **Fusion barely moves Recall@8** over dense alone, but lifts Recall@20 from 0.81 to 0.92. That gives the reranker better candidates.
+- **Filters are essential.** Without them, Recall@8 drops to 0.600 and median latency rises from 1.5 s to 48.7 s.
 - **Near-identical tables repeat every quarter,** so without filters keyword search alone collapses to 0.188.
+
+**Data quality:** retrieval and forecasts rest on KPIs and guidance from 32 earnings releases. On 337 hand-checked labels, extraction is 98.5% exact (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI.
 
 </details>
 
-### 3. It cuts GAAP EPS error from 24% to 18%, and revenue is near consensus
+### 3. Forecasts against reported figures and analyst consensus
 
-Walk-forward forecasts for 2026 Q1–Q3. Each is made the day after the previous quarter's release, using only what was public then, and scored on the reported actual. Median % error:
+| Target | Forecasts | Agent | Consensus |
+|---|:---:|:---:|:---:|
+| Revenue | 24 | 2.5% | **2.1%** |
+| GAAP diluted EPS, same basis | 12 | **12.4%** | 17.8% |
+| Non-GAAP EPS, same basis | 5 | 8.4% | **5.3%** |
+| GAAP diluted EPS, all quarters | 23 | 17.9% | – |
 
-| Target | Forecasts | **Agent** | Driver model (no LLM) | Consensus |
-|---|---|---|---|---|
-| GAAP diluted EPS | 23 | **17.9%** | 24.3% | – |
-| GAAP diluted EPS, same basis | 12 | 12.4% | 12.1% | 17.8% |
-| Non-GAAP EPS, same basis | 5 | 8.4% | 6.9% | **5.3%** |
-| Revenue | 24 | 2.5% | 2.5% | **2.1%** |
-
-- **GAAP EPS is where the LLM adds value:** across all 23 forecasts, median error falls from 24.3% to 17.9%, mainly on below-the-line items, tax and share count.
-- **On the 12 same-basis quarters, it ties the driver model** (12.4% vs. 12.1%), and both beat consensus (17.8%).
-- **On non-GAAP EPS, consensus is clearly closer** (5.3% vs. 8.4%). The agent's misses trace to the GAAP forecast underneath, not to the bridge.
-- **Revenue is anchored to company guidance,** so the agent rarely moves it. Consensus, with later information, is closer.
-- **Consensus is set about 3 months after the agent's forecast date,** so parity is the realistic bar, not a clean win.
-
-**Where the large misses come from:**
-- **Shared with the driver model, and consensus was also far off on most:** below-the-line swings at UBER Q1 and Q3, TRIP Q1 and Q3, and LYFT Q3, plus EXPE Q1, whose actual is near zero.
-- **Revenue misses where consensus was closer** (LYFT Q1, TRIP Q1 and Q3, UBER Q1, among others): the driver model misses too, which points to the volume and take-rate drivers.
-- **Added by the agent:** DASH Q2, CART Q1 and CART Q3 EPS, where it cut costs the driver model already had right, and UBER Q2 revenue, where a take-rate change took it from −0.8% to +3.0%. These are the main targets for the next iteration.
+*Median % error against the reported actual, for 2026 Q1–Q3 forecasts made the day after the previous quarter's release. Consensus was set about 3 months after our forecast date, so it had more information.*
 
 <details>
 <summary><b>How each forecast is scored: ballpark, accuracy and pass</b></summary>
@@ -343,12 +317,40 @@ ABNB Q1 has no GAAP EPS actual in the data.
 
 </details>
 
+<details>
+<summary><b>Does the LLM help? The agent against the same model without it</b></summary>
+
+The driver model is the same model with no LLM proposals.
+
+| Target | Forecasts | Agent | Driver model (no LLM) |
+|---|---|---|---|
+| GAAP diluted EPS | 23 | **17.9%** | 24.3% |
+| GAAP diluted EPS, same basis | 12 | 12.4% | 12.1% |
+| Non-GAAP EPS, same basis | 5 | 8.4% | 6.9% |
+| Revenue | 24 | 2.5% | 2.5% |
+
+- **GAAP EPS is where the LLM adds value:** across all 23 forecasts, median error falls from 24.3% to 17.9%, mainly on below-the-line items, tax and share count.
+- **On the 12 same-basis quarters, it ties the driver model** (12.4% vs. 12.1%).
+- **Revenue does not change** (2.5% for both), because company guidance anchors it.
+
+</details>
+
+<details>
+<summary><b>Where the large misses come from</b></summary>
+
+- **Non-GAAP EPS trails consensus** because the agent's misses trace to the GAAP forecast underneath, not to the bridge.
+- **Shared with the driver model (the same model without the LLM), and consensus was also far off on most:** below-the-line swings at UBER Q1 and Q3, TRIP Q1 and Q3, and LYFT Q3, plus EXPE Q1, whose actual is near zero.
+- **Revenue misses where consensus was closer** (LYFT Q1, TRIP Q1 and Q3, UBER Q1, among others): the driver model misses too, which points to the volume and take-rate drivers.
+- **Added by the agent:** DASH Q2, CART Q1 and CART Q3 EPS, where it cut costs the driver model already had right, and UBER Q2 revenue, where a take-rate change took it from −0.8% to +3.0%. These are the main targets for the next iteration.
+
+</details>
+
 ### Limitations
 
-- **One sample per task.** Task success is pass@1 from a single run. The earlier 4-sample baseline (0.936) is within the interval.
+- **One sample per task.** Task success is pass@1 from a single run. The earlier 4-sample baseline (0.936) is within the 95% interval of the current result (0.929–0.966).
 - **Small forecast samples.** 24 revenue, 23 GAAP EPS and 11 non-GAAP forecasts. Only 12 and 5 of the EPS forecasts have same-basis consensus, so a few forecasts move the medians.
 - **Consensus knows more.** It is set about 3 months after the agent's forecast date.
-- **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge can't be filtered.
+- **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge cannot be filtered.
 - **Investigate is the least reliable mode** (0.775).
 - **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation. Evaluating and improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
 - **LLM judges.** Retrieval relevance and sufficiency are judged by the teacher model and audited by a second model, not by people.
@@ -358,7 +360,7 @@ ABNB Q1 has no GAAP EPS actual in the data.
 
 - **Point-in-time:** every run reads the store through the as-of filter. Forecasts are made the day after the prior release, and a leakage check confirms no input post-dates the forecast date.
 - **Task scoring:** rule-based checks on values, citations, claim verification and declines, on a frozen benchmark (ERA-Bench 1.1.0, Claude-verified tasks). Tasks that need judgment are excluded from these numbers.
-- **Baselines:** the 0.234 tools-and-harness baseline was measured on the earlier 480-task set. The 31.5% rules baseline is for KPI and guidance extraction.
+- **Baselines:** the 31.5% rules baseline is for KPI and guidance extraction.
 - **Confidence intervals:** 95%, bootstrap over tasks or questions.
 - **Ballparks:** revenue ±2%, EPS ±10% or ±$0.05, whichever is larger. "Same-basis" means Alpha Vantage's reported EPS is within 5% of the company's actual on that basis.
 - **Ensembling:** 3 independent agent runs per forecast. Each driver is averaged, and a run that did not change a driver counts as its default.
