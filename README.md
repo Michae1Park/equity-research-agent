@@ -72,7 +72,7 @@ Every mode takes an as-of date and uses only what was public before it.
 | | What is measured | Agent | Analyst consensus |
 |---|---|:---:|:---:|
 | **Answers correctly** | Share of 496 benchmark questions answered correctly: correct values, cited and verified, or a correct decline | **95%** | – |
-| **Finds the evidence** | Share of 236 filing questions where the 8 retrieved passages contain every figure needed | **90%** | – |
+| **Finds the evidence** | Share of filing questions where the 8 retrieved passages contain every figure needed | **90%** | – |
 | **Revenue error** | Median gap between forecast and reported revenue, over 24 company-quarters | **2.5%** | 2.1% |
 | **GAAP EPS error** | Median gap between forecast and reported GAAP EPS, over the 12 company-quarters where consensus is comparable | **12.4%** | 17.8% |
 | **Non-GAAP EPS error** | Median gap between forecast and reported non-GAAP EPS, over the 5 company-quarters where consensus is comparable | **8.4%** | 5.3% |
@@ -93,7 +93,7 @@ Every mode takes an as-of date and uses only what was public before it.
 | Multi-turn | 58 | **0.983** | 0.948–1.000 |
 | **All** | **496** | **0.950** | **0.929–0.966** |
 
-*Rule-scored benchmark tasks, one run each, on Qwen3.6-27B (AWQ INT4). A task passes when the answer is correct: correct values, cited and verified, or the correct decline.*
+*496 benchmark tasks, scored by rules, with the agent running on Qwen3.6-27B (AWQ INT4). A task passes when the answer is correct: correct values, cited and verified, or the correct decline.*
 
 ### 2. Finds the right evidence
 
@@ -108,7 +108,7 @@ Every mode takes an as-of date and uses only what was public before it.
 | nDCG@8 | 0.885 |
 | MRR@8 | 0.818 |
 
-*Scored on the 236 Ask questions with a marked answer passage, on exactly what the agent receives, with the agent's company and period filters.*
+*Scored on Ask questions with a known source passage in the filings.*
 
 **Context sufficiency@8** is the share of questions where the top 8 results together state every value needed, with an unambiguous metric, company, period and unit. **Recall@k** is the share of a question's needed facts found in the top k, averaged over questions.
 
@@ -126,60 +126,26 @@ Every mode takes an as-of date and uses only what was public before it.
 
 *Scored strictly. The test set marks only the passage each fact was taken from, but the same value can appear elsewhere in the filing, so a correct result from another passage counts as a miss. The main table credits those results, which is why Recall@8 is 0.821 here against 0.960 above. Read this table as a lower bound.*
 
-**The judge was audited by a second model and spot-checked by a person**
-
-Qwen3.6-27B, the same model the agent runs on, judges which results state the needed value and whether the top 8 are sufficient. A second model re-judged a sample and nearly always agreed, and a person spot-checked it.
-
 ### 3. Forecasts against reported figures and consensus
-
-**Forecast inputs are extracted accurately**
-
-Forecasts rest on KPIs and guidance extracted from 32 earnings releases. On 337 labels cross-checked by independent methods, extraction is 98.5% exact (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI.
 
 | Target | Forecasts | Agent | Consensus |
 |---|:---:|:---:|:---:|
 | Revenue | 24 | 2.5% | **2.1%** |
-| GAAP diluted EPS, same basis | 12 | **12.4%** | 17.8% |
+| GAAP EPS, same basis | 12 | **12.4%** | 17.8% |
 | Non-GAAP EPS, same basis | 5 | 8.4% | **5.3%** |
-| GAAP diluted EPS, all quarters | 23 | 17.9% | – |
+| GAAP EPS, all quarters | 23 | 17.9% | – |
 
-*Median % error against the reported actual, for 2026 Q1–Q3 forecasts made the day after the previous quarter's release. Consensus was set about 3 months after our forecast date, so it had more information.*
+*Median % error against the reported actual, for 2026 Q1 to Q3. **Agent:** driver-based models adjusted by the LLM, averaged over 3 independent runs, forecasting the day after the previous quarter's release. **Consensus:** the last Alpha Vantage analyst estimate before each report, made about 3 months after the agent's forecast, so it had more information. Consensus figures are licensed, so only their errors are shown.*
 
-<details>
-<summary><b>How each forecast is scored: ballpark, accuracy and pass</b></summary>
+**How each forecast is scored**
 
-**The setup:**
-- **The agent** reviews the driver-based model, reads filings, guidance and events, and proposes cited driver changes. 3 votes are averaged.
-- **The driver model** is the same model with no LLM.
-- **Consensus** is the street estimate from Alpha Vantage: the final estimate before each report. It is licensed for personal use, so it appears only as aggregates and pass/fail results, never as values.
-- **EPS consensus** is compared only where its basis matches the actual.
-
-**Two checks per forecast.** First, is it in the ballpark of the actual? If not, was it at least as accurate as consensus?
-
-| Column | Values |
+| Column | Meaning |
 |---|---|
 | **Ballpark** | **O** if the error is within ±2% for revenue, or ±10% for EPS (±$0.05 when EPS is near zero). **X** otherwise |
 | **Accuracy**<br>(agent vs. consensus) | **agent > consensus:** the agent is closer to the actual by more than a quarter of the ballpark<br>**agent ≈ consensus:** on par, within a quarter of the ballpark of each other (0.5% for revenue, 2.5% for EPS)<br>**agent < consensus:** consensus is closer by more than a quarter of the ballpark |
-| **Clear miss** | **X:** missed the ballpark, and the agent's error exceeds consensus's by at least a full ballpark (2% for revenue, 10% or $0.05 for EPS). The street was clearly closer |
+| **Clear miss** | **X:** missed the ballpark, and the agent's error exceeds consensus's by at least a full ballpark (2% for revenue, 10% or $0.05 for EPS). Consensus was clearly closer |
 
-**Why these ballparks:**
-- **They are at or tighter than the street's own typical miss:** consensus's median error is 2.1% on revenue and 17.8% on same-basis EPS. "Within" means at least as close as the street usually gets.
-- **EPS gets a wider ballpark** because one-off items below the operating line move it.
-- **The $0.05 floor** keeps near-zero EPS from being judged on percentages: a $0.03 miss on $0.04 is 75%.
-
-A forecast **passes** if it is within the ballpark, or if it missed but the agent is at least as accurate as consensus (> or ≈).
-
-| Forecasts | Within ballpark | Accuracy<br>(agent vs. consensus): > / ≈ / < | **Pass** | Clear miss |
-|---|---|---|---|---|
-| Revenue | 9 of 24 | 7 / 8 / 9 | **15 of 24** | 5 |
-| EPS vs. consensus | 6 of 16 | 5 / 4 / 7 | **10 of 16** | 3 |
-| GAAP diluted EPS (accuracy only) | 5 of 23 | | | |
-| Non-GAAP EPS (accuracy only) | 6 of 11 | | | |
-
-</details>
-
-<details>
-<summary><b>Revenue: all 24 forecasts (15 pass)</b></summary>
+**Revenue forecasts**
 
 | Company | Quarter (2026) | Actual ($M) | Agent (error) | Ballpark<br>(< ±2%) | Accuracy<br>(agent vs. consensus) | Clear miss<br>(≥ 2% worse than consensus) |
 |---|---|---|---|---|---|---|
@@ -208,135 +174,93 @@ A forecast **passes** if it is within the ballpark, or if it missed but the agen
 | UBER | Q2 | 14,191 | 14,611 (+3.0%) | X | agent < consensus | X |
 | UBER | Q3 | 14,766 | 14,646 (−0.8%) | O | agent ≈ consensus |  |
 
-</details>
+**GAAP EPS forecasts**
 
-<details>
-<summary><b>EPS vs. consensus: 16 same-basis forecasts (10 pass)</b></summary>
-
-| Company | Quarter (2026) | Basis | Actual ($) | Agent (error) | Ballpark<br>(< ±10% or $0.05) | Accuracy<br>(agent vs. consensus) | Clear miss<br>(≥ 10% or $0.05 worse than consensus) |
+| Company | Quarter (2026) | Actual ($) | Agent (error) | Ballpark<br>(< ±10% or $0.05) | Consensus basis | Accuracy<br>(agent vs. consensus) | Clear miss<br>(≥ 10% or $0.05 worse than consensus) |
 |---|---|---|---|---|---|---|---|
-| ABNB | Q3 | GAAP | 3.16 | 2.82 (−10.8%) | X | agent ≈ consensus |  |
-| BKNG | Q1 | Non-GAAP | 1.14 | 1.04 (−8.4%) | O | agent < consensus |  |
-| BKNG | Q2 | GAAP | 2.53 | 2.22 (−12.4%) | X | agent < consensus |  |
-| BKNG | Q3 | Non-GAAP | 4.66 | 4.49 (−3.7%) | O | agent ≈ consensus |  |
-| CART | Q2 | GAAP | 0.45 | 0.47 (+5.4%) | O | agent > consensus |  |
-| CART | Q3 | GAAP | 0.60 | 0.70 (+16.0%) | X | agent < consensus |  |
-| DASH | Q1 | GAAP | 0.42 | 0.49 (+16.1%) | X | agent ≈ consensus |  |
-| DASH | Q2 | GAAP | 0.46 | 0.59 (+29.2%) | X | agent < consensus | X |
-| DASH | Q3 | GAAP | 1.06 | 1.12 (+5.3%) | O | agent > consensus |  |
-| EXPE | Q1 | Non-GAAP | 1.96 | 1.37 (−30.0%) | X | agent ≈ consensus |  |
-| EXPE | Q3 | GAAP | 8.42 | 8.45 (+0.4%) | O | agent > consensus |  |
-| LYFT | Q2 | GAAP | 0.13 | 0.13 (−3.8%) | O | agent > consensus |  |
-| TRIP | Q1 | Non-GAAP | −0.11 | 0.08 (+172.0%) | X | agent < consensus | X |
-| UBER | Q1 | GAAP | 0.13 | 0.73 (+461.4%) | X | agent < consensus |  |
-| UBER | Q2 | GAAP | 1.17 | 1.02 (−12.4%) | X | agent > consensus |  |
-| UBER | Q3 | GAAP | 0.25 | 0.99 (+296.4%) | X | agent < consensus | X |
+| ABNB | Q2 | 1.27 | 1.13 (−11.0%) | X | neither | – | – |
+| ABNB | Q3 | 3.16 | 2.82 (−10.8%) | X | GAAP | agent ≈ consensus |  |
+| BKNG | Q1 | 1.36 | 0.86 (−36.6%) | X | non-GAAP | – | – |
+| BKNG | Q2 | 2.53 | 2.22 (−12.4%) | X | either (actuals within 0.4%) | agent < consensus |  |
+| BKNG | Q3 | 3.61 | 4.26 (+17.9%) | X | non-GAAP | – | – |
+| CART | Q1 | 0.57 | 0.63 (+10.3%) | X | neither | – | – |
+| CART | Q2 | 0.45 | 0.47 (+5.4%) | O | GAAP | agent > consensus |  |
+| CART | Q3 | 0.60 | 0.70 (+16.0%) | X | GAAP | agent < consensus |  |
+| DASH | Q1 | 0.42 | 0.49 (+16.1%) | X | GAAP | agent ≈ consensus |  |
+| DASH | Q2 | 0.46 | 0.59 (+29.2%) | X | GAAP | agent < consensus | X |
+| DASH | Q3 | 1.06 | 1.12 (+5.3%) | O | GAAP | agent > consensus |  |
+| EXPE | Q1 | −0.05 | 0.48 (+1057.3%) | X | non-GAAP | – | – |
+| EXPE | Q2 | 7.16 | 4.59 (−35.9%) | X | neither | – | – |
+| EXPE | Q3 | 8.42 | 8.45 (+0.4%) | O | GAAP | agent > consensus |  |
+| LYFT | Q1 | 0.04 | 0.07 (+67.2%) | O | neither | – | – |
+| LYFT | Q2 | 0.13 | 0.13 (−3.8%) | O | GAAP | agent > consensus |  |
+| LYFT | Q3 | −0.03 | 0.21 (+790.4%) | X | neither | – | – |
+| TRIP | Q1 | −0.28 | −0.17 (+40.3%) | X | non-GAAP | – | – |
+| TRIP | Q2 | 0.19 | 0.12 (−38.7%) | X | neither | – | – |
+| TRIP | Q3 | −2.66 | 0.24 (+109.2%) | X | neither | – | – |
+| UBER | Q1 | 0.13 | 0.73 (+461.4%) | X | GAAP | agent < consensus |  |
+| UBER | Q2 | 1.17 | 1.02 (−12.4%) | X | GAAP | agent > consensus |  |
+| UBER | Q3 | 0.25 | 0.99 (+296.4%) | X | GAAP | agent < consensus | X |
 
-**EPS basis:** non-GAAP EPS here is always the company's own adjusted EPS, forecast by bridging from adjusted EBITDA and calibrated to each company's reported history. Alpha Vantage doesn't label its basis, and providers can mix company, broker and normalized definitions, so the basis is inferred. A quarter is compared on GAAP if Alpha Vantage's recorded EPS is within 5% of the GAAP actual, otherwise on the company's adjusted EPS if it is within 5% of that. 7 quarters match neither and are left out: ABNB Q2, CART Q1, EXPE Q2, LYFT Q1, LYFT Q3, TRIP Q2, TRIP Q3. BKNG Q2 matches both bases (GAAP $2.53, adjusted $2.54): it is listed here under GAAP, and also counts toward the 5 same-basis non-GAAP quarters.
+**Non-GAAP EPS forecasts**
 
-</details>
+| Company | Quarter (2026) | Actual ($) | Agent (error) | Ballpark<br>(< ±10% or $0.05) | Consensus basis | Accuracy<br>(agent vs. consensus) | Clear miss<br>(≥ 10% or $0.05 worse than consensus) |
+|---|---|---|---|---|---|---|---|
+| BKNG | Q1 | 1.14 | 1.04 (−8.4%) | O | non-GAAP | agent < consensus |  |
+| BKNG | Q2 | 2.54 | 2.37 (−6.8%) | O | either (actuals within 0.4%) | agent < consensus |  |
+| BKNG | Q3 | 4.66 | 4.49 (−3.7%) | O | non-GAAP | agent ≈ consensus |  |
+| EXPE | Q1 | 1.96 | 1.37 (−30.0%) | X | non-GAAP | agent ≈ consensus |  |
+| EXPE | Q2 | 5.76 | 5.40 (−6.2%) | O | neither | – | – |
+| EXPE | Q3 | 9.39 | 8.76 (−6.7%) | O | GAAP | – | – |
+| TRIP | Q1 | −0.11 | 0.08 (+172.0%) | X | non-GAAP | agent < consensus | X |
+| TRIP | Q2 | 0.35 | 0.29 (−18.5%) | X | neither | – | – |
+| TRIP | Q3 | 0.37 | 0.43 (+16.4%) | X | neither | – | – |
+| UBER | Q2 | 0.81 | 1.02 (+25.6%) | X | GAAP | – | – |
+| UBER | Q3 | 0.88 | 0.88 (+0.2%) | O | GAAP | – | – |
 
-<details>
-<summary><b>EPS accuracy on every quarter, without consensus</b></summary>
+Only BKNG, EXPE, TRIP and UBER report a non-GAAP EPS, so the agent forecasts it only for them.
 
-**GAAP diluted EPS: 5 of 23 within the ballpark**
+**Why the consensus basis differs by row**
 
-| Company | Quarter (2026) | Actual ($) | Agent (error) | Ballpark<br>(< ±10% or $0.05) |
-|---|---|---|---|---|
-| ABNB | Q2 | 1.27 | 1.13 (−11.0%) | X |
-| ABNB | Q3 | 3.16 | 2.82 (−10.8%) | X |
-| BKNG | Q1 | 1.36 | 0.86 (−36.6%) | X |
-| BKNG | Q2 | 2.53 | 2.22 (−12.4%) | X |
-| BKNG | Q3 | 3.61 | 4.26 (+17.9%) | X |
-| CART | Q1 | 0.57 | 0.63 (+10.3%) | X |
-| CART | Q2 | 0.45 | 0.47 (+5.4%) | O |
-| CART | Q3 | 0.60 | 0.70 (+16.0%) | X |
-| DASH | Q1 | 0.42 | 0.49 (+16.1%) | X |
-| DASH | Q2 | 0.46 | 0.59 (+29.2%) | X |
-| DASH | Q3 | 1.06 | 1.12 (+5.3%) | O |
-| EXPE | Q1 | −0.05 | 0.48 (+1057.3%) | X |
-| EXPE | Q2 | 7.16 | 4.59 (−35.9%) | X |
-| EXPE | Q3 | 8.42 | 8.45 (+0.4%) | O |
-| LYFT | Q1 | 0.04 | 0.07 (+67.2%) | O |
-| LYFT | Q2 | 0.13 | 0.13 (−3.8%) | O |
-| LYFT | Q3 | −0.03 | 0.21 (+790.4%) | X |
-| TRIP | Q1 | −0.28 | −0.17 (+40.3%) | X |
-| TRIP | Q2 | 0.19 | 0.12 (−38.7%) | X |
-| TRIP | Q3 | −2.66 | 0.24 (+109.2%) | X |
-| UBER | Q1 | 0.13 | 0.73 (+461.4%) | X |
-| UBER | Q2 | 1.17 | 1.02 (−12.4%) | X |
-| UBER | Q3 | 0.25 | 0.99 (+296.4%) | X |
+Alpha Vantage does not say whether a consensus estimate is GAAP or non-GAAP, and the basis can change from quarter to quarter within a company. We infer it from the EPS Alpha Vantage records as reported for the quarter. The basis is GAAP if that figure is within 5% of the GAAP actual, non-GAAP if it is within 5% of the company's adjusted EPS, and neither otherwise. Accuracy is shown only where the basis matches the table, and a dash means no fair comparison. ABNB Q1 has no GAAP EPS actual in the data.
 
-**Non-GAAP EPS: 6 of 11 within the ballpark** (BKNG, EXPE, TRIP and UBER)
+**What the LLM's analysis adds**
 
-| Company | Quarter (2026) | Actual ($) | Agent (error) | Ballpark<br>(< ±10% or $0.05) |
-|---|---|---|---|---|
-| BKNG | Q1 | 1.14 | 1.04 (−8.4%) | O |
-| BKNG | Q2 | 2.54 | 2.37 (−6.8%) | O |
-| BKNG | Q3 | 4.66 | 4.49 (−3.7%) | O |
-| EXPE | Q1 | 1.96 | 1.37 (−30.0%) | X |
-| EXPE | Q2 | 5.76 | 5.40 (−6.2%) | O |
-| EXPE | Q3 | 9.39 | 8.76 (−6.7%) | O |
-| TRIP | Q1 | −0.11 | 0.08 (+172.0%) | X |
-| TRIP | Q2 | 0.35 | 0.29 (−18.5%) | X |
-| TRIP | Q3 | 0.37 | 0.43 (+16.4%) | X |
-| UBER | Q2 | 0.81 | 1.02 (+25.6%) | X |
-| UBER | Q3 | 0.88 | 0.88 (+0.2%) | O |
-
-ABNB Q1 has no GAAP EPS actual in the data.
-
-</details>
-
-<details>
-<summary><b>Does the LLM help? The agent against the same model without it</b></summary>
-
-The driver model is the same model with no LLM proposals.
-
-| Target | Forecasts | Agent | Driver model (no LLM) |
+| Target | Forecasts | Agent | Driver models (no LLM) |
 |---|---|---|---|
-| GAAP diluted EPS | 23 | **17.9%** | 24.3% |
-| GAAP diluted EPS, same basis | 12 | 12.4% | 12.1% |
+| GAAP EPS | 23 | **17.9%** | 24.3% |
+| GAAP EPS, same basis | 12 | 12.4% | 12.1% |
 | Non-GAAP EPS, same basis | 5 | 8.4% | 6.9% |
 | Revenue | 24 | 2.5% | 2.5% |
 
-- **GAAP EPS is where the LLM adds value:** across all 23 forecasts, median error falls from 24.3% to 17.9%, mainly on below-the-line items, tax and share count.
-- **On the 12 same-basis quarters, it ties the driver model** (12.4% vs. 12.1%).
-- **Revenue does not change** (2.5% for both), because company guidance anchors it.
+*Agent: the LLM researches the filings with reasoning on and adjusts each driver within set bounds. Driver models: the same models with every driver left at its default from company history, so no LLM input. Revenue medians match because company guidance anchors the first forecast quarter.*
 
-</details>
-
-<details>
-<summary><b>Where the large misses come from</b></summary>
-
-- **Non-GAAP EPS trails consensus** because the agent's misses trace to the GAAP forecast underneath, not to the bridge.
-- **Shared with the driver model (the same model without the LLM), and consensus was also far off on most:** below-the-line swings at UBER Q1 and Q3, TRIP Q1 and Q3, and LYFT Q3, plus EXPE Q1, whose actual is near zero.
-- **Revenue misses where consensus was closer** (LYFT Q1, TRIP Q1 and Q3, UBER Q1, among others): the driver model misses too, which points to the volume and take-rate drivers.
-- **Added by the agent:** DASH Q2, CART Q1 and CART Q3 EPS, where it cut costs the driver model already had right, and UBER Q2 revenue, where a take-rate change took it from −0.8% to +3.0%. These are the main targets for the next iteration.
-
-</details>
+It made four forecasts worse than the driver models alone: DASH Q2, CART Q1 and CART Q3 EPS, where it cut costs the driver models already had right, and UBER Q2 revenue, where a take-rate change took it from −0.8% to +3.0%.
 
 ### Limitations
 
-- **One sample per task.** Task success is pass@1 from a single run. The earlier 4-sample baseline (0.936) is within the 95% interval of the current result (0.929–0.966).
-- **Small forecast samples.** 24 revenue, 23 GAAP EPS and 11 non-GAAP forecasts. Only 12 and 5 of the EPS forecasts have same-basis consensus, so a few forecasts move the medians.
-- **Consensus knows more.** It is set about 3 months after the agent's forecast date.
-- **Possible training overlap.** The model's training data may include parts of the forecast period. Every input is point-in-time, but the model's own knowledge cannot be filtered.
-- **Investigate is the least reliable mode** (0.775).
-- **Research tasks are lookups** on the house model, so they test routing and faithful reporting. Forecasting judgment is tested in section 3.
-- **Valuation is illustrative.** The report's price target and rating come from a standard DCF and peer-multiple method, without evaluation. Evaluating and improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
-- **LLM judge.** Retrieval relevance and sufficiency are judged by the model the agent runs on. A second model audited a sample and a person spot-checked it, but the verdicts were not reviewed in full.
-- **Gold sets are not human-reviewed.** Questions and evidence labels were drafted by the agent and checked by script. Extraction labels were cross-checked by independent methods.
-
 <details>
-<summary><b>Methods: leakage, scoring and statistics</b></summary>
+<summary><b>Forecasts, benchmark tasks, labels and judging, valuation</b></summary>
 
-- **Point-in-time:** every run reads the store through the as-of filter. Forecasts are made the day after the prior release, and a leakage check confirms no input post-dates the forecast date.
-- **Task scoring:** rule-based checks on values, citations, claim verification and declines, on a frozen benchmark (ERA-Bench 1.1.0, model-verified tasks). Tasks that need judgment are excluded from these numbers. The benchmark and its scoring harness are kept in a [separate repository](https://github.com/Michae1Park/era-eval-and-distill).
-- **Baselines:** the 31.5% rules baseline is for KPI and guidance extraction.
-- **Confidence intervals:** 95%, bootstrap over tasks or questions.
-- **Ballparks:** revenue ±2%, EPS ±10% or ±$0.05, whichever is larger. "Same-basis" means Alpha Vantage's reported EPS is within 5% of the company's actual on that basis.
-- **Ensembling:** 3 independent agent runs per forecast. Each driver is averaged, and a run that did not change a driver counts as its default.
-- **Versions:** tasks and non-GAAP use agent `1520e32`, and GAAP and revenue use `eb4a438`.
+**Forecasts**
+- **The forecast set is small.** It has 24 revenue, 23 GAAP EPS and 11 non-GAAP EPS forecasts. Only 12 and 5 of the EPS forecasts have comparable consensus, so a few forecasts move the medians.
+- **Consensus knows more.** It is set about 3 months after the agent forecasts.
+- **Training overlap is possible.** The model may have seen parts of the forecast period during training, and that knowledge cannot be filtered. Every input the agent retrieves is point-in-time, and a leakage check confirms that none post-dates the forecast date.
+
+**Benchmark tasks**
+- **Each task was run once.** An earlier four-run average (0.936) falls inside the current 95% interval (0.929–0.966), which is bootstrapped over tasks.
+- **Only rule-scored tasks count.** 34 of the 530 benchmark tasks need judgment and are excluded. The benchmark and its scoring harness are in a [separate repository](https://github.com/Michae1Park/era-eval-and-distill).
+- **Investigate is the weakest mode** at 0.775, against 0.950 overall.
+- **Research tasks are lookups.** They ask for figures from the existing model, so they test routing and faithful reporting. Section 3 tests forecasting judgment.
+- **Results come from two agent builds.** Task results and non-GAAP forecasts used one build, and GAAP and revenue forecasts used the other.
+
+**Labels and judging**
+- **No person reviewed the questions or evidence labels.** The agent drafted them and scripts checked them.
+- **Extraction is accurate but not human-verified.** It is 98.5% exact on 337 labels (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI. The labels were cross-checked by independent methods.
+- **The judge is the agent's own model.** It rates retrieval relevance and sufficiency. A second model audited a sample and a person spot-checked it, but not every verdict was reviewed.
+
+**Valuation**
+- **Valuation is illustrative.** The price target and rating come from a standard DCF and peer-multiple method and have not been evaluated. Improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
 
 </details>
 
