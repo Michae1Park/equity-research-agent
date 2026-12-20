@@ -8,8 +8,8 @@ Install, build the V4 corpus, write a research report, ask questions, use the we
 |---|---|---|
 | OS | Linux or macOS | Ubuntu 24.04 |
 | Python | 3.12 + [uv](https://docs.astral.sh/uv/) | 3.12 |
-| GPU | ~40 GB for the default 27B model on vLLM; the embedder and reranker also run on CPU, slower | L40S, 46 GB |
-| Model | An open model on vLLM, or `ANTHROPIC_API_KEY` (Claude) | Qwen3.6-27B-FP8; judge gpt-oss-20b |
+| GPU | ~32 GB for the default 27B INT4 model, e.g. two 16 GB GPUs; the embedder and reranker also run on CPU, slower | 2 × RTX 4080 SUPER, 16 GB |
+| Model | An open model on vLLM, or `ANTHROPIC_API_KEY` (Claude) | Qwen3.6-27B (AWQ INT4); judge gpt-oss-20b |
 | Export | LibreOffice (`soffice`) and Chrome or Chromium on `PATH` (workbook parity, note PDF) | |
 | Keys | Your own SEC User-Agent, Tiingo and FRED API keys (free) | |
 | Disk | 10 GB, plus the V4 data (`data/v4/`; NYC TLC is ~540 MB a month, aggregated at fetch) | |
@@ -35,7 +35,7 @@ Settings: [`config.yaml`](../config.yaml) (retrieval, agent, generation), [`comp
 KPI extraction, the Report's LLM steps and Ask and Research use an open model on vLLM, in its own terminal:
 
 ```bash
-scripts/serve_vllm.sh qwen3.6-27b-fp8      # the default; ready at "Application startup complete"
+scripts/serve_vllm.sh qwen3.6-27b-int4     # the default, on two GPUs; ready at "Application startup complete"
 ```
 
 Presets, the judge, other models and GPU memory: [SERVING.md](SERVING.md). Fetching, the rule-based text build, facts, market data and `--no-llm` reports need no model server.
@@ -170,7 +170,7 @@ retriever = SubQuestionRetriever.from_settings(store, settings["retrieval"])
 question = "Which company spent the most on R&D in fiscal 2025?"
 result = retriever.search(question, k=8)                     # .chunks, .searches
 system, user = build_prompt(question, result.chunks, store)
-answer = generate(get_model("openai:Qwen/Qwen3.6-27B-FP8"), system, user, store)
+answer = generate(get_model("openai:cyankiwi/Qwen3.6-27B-AWQ-INT4"), system, user, store)
 answer.answer["claims"]                                      # each with status and status_reason
 ```
 
@@ -181,7 +181,7 @@ Things to try: change `chunking.target` and rerun V0's scoring; set `slot_search
 | Symptom | Fix |
 |---|---|
 | GPU out of memory | [SERVING.md](SERVING.md#gotchas) |
-| vLLM out of memory or a missing `nvcc` | Use the `qwen3.6-27b-fp8` preset: bf16 KV cache, no vision ([SERVING.md](SERVING.md)). On a smaller GPU, lower `MAX_LEN_27B`; the agent's context cap follows the server |
+| vLLM out of memory | Lower `MAX_LEN_27B` or `MAX_SEQS_27B`, or check that both GPUs are free ([SERVING.md](SERVING.md)); the agent's context cap follows the server |
 | vLLM fails at startup with too little KV cache memory | Another process holds GPU memory (a second vLLM, a lingering container, an embedder on the GPU): stop it and start vLLM again (compose restarts it) |
 | "Report mode needs the V4 corpus" | `export ERA_COMPANIES=companies.yaml` |
 | A credential error naming a key | `era setup` |

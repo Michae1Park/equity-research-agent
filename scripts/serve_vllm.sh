@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Serve an open tool-calling model with vLLM's OpenAI-compatible API.
 #
-#   scripts/serve_vllm.sh qwen3.6-27b-fp8       # the default model (config.yaml llm, generation)
+#   scripts/serve_vllm.sh qwen3.6-27b-int4      # the default model (config.yaml llm, generation), on two GPUs
+#   scripts/serve_vllm.sh qwen3.6-27b-fp8       # the same model in FP8, on one 48 GB GPU: --model openai:Qwen/Qwen3.6-27B-FP8
 #   scripts/serve_vllm.sh gemma-4-31b-fp8       # another model: --model openai:RedHatAI/gemma-4-31B-it-FP8-block
 #   scripts/serve_vllm.sh qwen3.5-9b            # a smaller one: --model openai:Qwen/Qwen3.5-9B
 #   scripts/serve_vllm.sh gpt-oss-20b           # the V2 judge, on port 8002 (experiments/v2/judge.py)
@@ -20,11 +21,24 @@ PORT=${PORT:-8001}
 GPU_UTIL=${GPU_UTIL:-0.72}
 MAX_LEN=${MAX_LEN:-65536}  # agent trajectories reach 20–40k tokens
 ERA_CPUSET=${ERA_CPUSET:-$(sed -n 's/^ERA_CPUSET=//p' "$(dirname "$0")/../.env" 2>/dev/null || true)}
+prefix=(--enable-prefix-caching)
 
 case "$preset" in
   qwen3.5-9b)
     model=Qwen/Qwen3.5-9B
     args=(--dtype bfloat16 --tool-call-parser qwen3_coder --reasoning-parser qwen3)
+    ;;
+  qwen3.6-27b-int4)
+    # The evaluated model: AWQ INT4 weights (~20 GB) split across two GPUs (TP_27B, default 2;
+    # pick them with CUDA_VISIBLE_DEVICES), e.g. two 16 GB cards. 32k context and at most
+    # 4 sequences, as the evaluation served it, with prefix caching off.
+    model=cyankiwi/Qwen3.6-27B-AWQ-INT4
+    MAX_LEN=${MAX_LEN_27B:-32768}
+    GPU_UTIL=${GPU_UTIL_27B:-0.93}
+    prefix=(--no-enable-prefix-caching)
+    args=(--tensor-parallel-size "${TP_27B:-2}" --dtype bfloat16 --attention-backend FLASH_ATTN
+      --tool-call-parser qwen3_coder --reasoning-parser qwen3
+      --max-num-seqs "${MAX_SEQS_27B:-4}" --limit-mm-per-prompt '{"image":0,"video":0}')
     ;;
   qwen3.6-27b-fp8)
     model=Qwen/Qwen3.6-27B-FP8
@@ -64,7 +78,7 @@ case "$preset" in
     args=(--dtype bfloat16 --tool-call-parser hermes --reasoning-parser qwen3)
     ;;
   *)
-    echo "unknown preset $preset (qwen3.6-27b-fp8, gemma-4-31b-fp8, qwen3.5-9b, gpt-oss-20b, qwen3-1.7b)" >&2
+    echo "unknown preset $preset (qwen3.6-27b-int4, qwen3.6-27b-fp8, gemma-4-31b-fp8, qwen3.5-9b, gpt-oss-20b, qwen3-1.7b)" >&2
     exit 2
     ;;
 esac
@@ -78,5 +92,5 @@ exec "${pin[@]}" "$VLLM_BIN" serve "$model" \
   --port "$PORT" \
   --gpu-memory-utilization "$GPU_UTIL" \
   --max-model-len "$MAX_LEN" \
-  --enable-prefix-caching \
+  "${prefix[@]}" \
   "${args[@]}" "$@"

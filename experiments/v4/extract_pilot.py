@@ -18,7 +18,7 @@ FILING_DATES = {}
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="openai:Qwen/Qwen3.6-27B-FP8")
+    ap.add_argument("--model", default="openai:cyankiwi/Qwen3.6-27B-AWQ-INT4")
     ap.add_argument("--label", default="pilot-qwen3.6-27b")
     ap.add_argument("--tickers", nargs="*")
     ap.add_argument("--releases", choices=("gold", "all"), default="gold")

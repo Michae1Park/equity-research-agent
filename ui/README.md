@@ -5,7 +5,7 @@ A local web UI over V4: **Chat** (Ask, Research or Investigate per message, with
 ```bash
 export ERA_COMPANIES=companies.yaml
 uv sync --extra web --extra local
-scripts/serve_vllm.sh qwen3.6-27b-fp8      # the model server (:8001)
+scripts/serve_vllm.sh qwen3.6-27b-int4     # the model server (:8001)
 uv run era serve                          # the API on :8000
 cd ui && npm install && npm run dev        # the UI on :5173 (proxies /api)
 ```
