@@ -1,14 +1,9 @@
 import argparse
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
-from era_agent.asof import AsOf
-from era_agent.evaluation.extraction import load_gold, score
-from era_agent.facts.extract import extract, to_json
-from era_agent.models import get_model
-from era_agent.store import Store
 
 DB = Path("data/v4/build/parent_child.db")
 GOLD = Path("evaluation/gold/extraction-gold.jsonl")
@@ -26,6 +21,13 @@ def main() -> None:
     ap.add_argument("--method", choices=("llm", "rules"), default="llm",
                     help="rules: the label-pattern matcher, no LLM (facts/rules.py ablation)")
     args = ap.parse_args()
+    os.environ.setdefault("ERA_COMPANIES", "companies.yaml")
+    from era_agent.asof import AsOf
+    from era_agent.evaluation.extraction import load_gold, score
+    from era_agent.facts.extract import extract, to_json
+    from era_agent.models import get_model
+    from era_agent.store import Store
+
     gold = load_gold(GOLD, args.tickers)
     filings = {
         (f.ticker, f"{f.fiscal_year}{f.fiscal_period}"): f.filing_date
