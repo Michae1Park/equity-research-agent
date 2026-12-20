@@ -194,7 +194,8 @@ calculator(inputs: {name: number}, op?: pct_change | cagr | ratio | percent_of |
 
 ```text
 financials(company, metric: str, periods?: [period])
-→ {company, metric, rows: [{id, period, value, unit, derivation: direct | ytd_diff | fy_minus_9m | instant, restated?: true}]}
+→ {company, metric, rows: [{id, period, value, unit, restated?: true}
+                          | {period, value: null, note, inputs: [row]}  (a quarter not reported on its own: the cumulative figures to compute it from)]}
 error: unknown metric → {error, metrics: [str]}
 ```
 
@@ -202,7 +203,7 @@ error: unknown metric → {error, metrics: [str]}
 {"call": {"company": "UBER", "metric": "revenue", "periods": ["2026Q2"]},
  "result": {"company": "UBER", "metric": "revenue",
             "rows": [{"id": "q:UBER:revenue:2026Q2", "period": "2026Q2", "value": 14191000000.0,
-                      "unit": "USD", "derivation": "direct"}]}}
+                      "unit": "USD"}]}}
 ```
 
 ### facts · `company_kpis`

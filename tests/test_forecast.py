@@ -275,5 +275,6 @@ def test_proposer_refuses_a_thinking_budget_that_leaves_no_room_for_the_answer()
     from era_agent.research.propose import proposer_model
 
     with pytest.raises(ValueError, match="thinking_budget"):
-        proposer_model(proposer_config(thinking=True, thinking_budget=8000,
-                                       budget={"max_calls": 10, "max_context": 16000, "max_tokens": 3000}))
+        proposer_model(proposer_config(
+            thinking=True, thinking_budget=8000,
+            budget={"max_calls": 10, "max_context": 16000, "max_tokens": 3000}))

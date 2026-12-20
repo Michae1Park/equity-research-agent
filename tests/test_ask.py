@@ -71,7 +71,7 @@ def test_ask_tools(tmp_path):
     assert [r["id"] for r in kpis["rows"]] == ["kpi:AAPL:units:2025Q3"]
     assert "metrics" in box.call("financials", {"company": "AAPL", "metric": "bogus"})
     revenue = box.call("financials", {"company": "AAPL", "metric": "revenue"})["rows"]
-    assert [(r["period"], r["derivation"]) for r in revenue] == [("2025Q3", "direct")]
+    assert [(r["period"], r["id"]) for r in revenue] == [("2025Q3", "q:AAPL:revenue:2025Q3")]
     guide = box.call("guidance", {"company": "AAPL", "periods": ["2025Q4"]})["rows"]
     assert guide[0]["id"] == "guide:AAPL:revenue_growth:2025Q4"
     assert guide[0]["issued_in"] == "2025Q3"
