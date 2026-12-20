@@ -42,7 +42,8 @@ def problems(value, schema: dict, path: str = "") -> list[str]:
     if "enum" in schema and value not in schema["enum"]:
         return [f"{where} must be one of {schema['enum']}, not {value!r}"]
     if PATTERN in schema and isinstance(value, str) and not re.fullmatch(schema[PATTERN], value):
-        return [f"{where} {value!r} is not in the expected form ({schema.get(FORM, schema[PATTERN])})"]
+        form = schema.get(FORM, schema[PATTERN])
+        return [f"{where} {value!r} is not in the expected form ({form})"]
     found = []
     if isinstance(value, dict):
         properties = schema.get("properties", {})
@@ -54,7 +55,8 @@ def problems(value, schema: dict, path: str = "") -> list[str]:
             if key in properties:
                 found += problems(item, properties[key], f"{path}.{key}" if path else key)
             elif extra is False:
-                found.append(f"unknown argument {f'{path}.{key}' if path else key!r}; allowed: {sorted(properties)}")
+                name = repr(f"{path}.{key}" if path else key)
+                found.append(f"unknown argument {name}; allowed: {sorted(properties)}")
             elif isinstance(extra, dict):
                 found += problems(item, extra, f"{path}.{key}" if path else key)
     if isinstance(value, list) and isinstance(schema.get("items"), dict):

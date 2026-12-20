@@ -39,7 +39,8 @@ def quarters_before(as_of: str, first: str = FIRST_HISTORY_QUARTER) -> list[str]
         year, q = (year + 1, 1) if q == 4 else (year, q + 1)
 
 
-def history(store: Store, ticker: str, quarters: list[str] | None = None, overlays: tuple[str, ...] = ()):
+def history(store: Store, ticker: str, quarters: list[str] | None = None,
+            overlays: tuple[str, ...] = ()):
     as_of = store.asof.date.isoformat()
     template = "+".join((TEMPLATE_OF[ticker], *overlays))
     lines, _ = load_template(template, ticker)

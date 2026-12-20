@@ -191,7 +191,8 @@ class OpenAICompatibleModel:
             if self.thinking is not None
             else {}
         ) | ({"top_k": self.top_k} if self.top_k else {}) | (
-            {"thinking_token_budget": self.thinking_budget} if self.thinking and self.thinking_budget else {})
+            {"thinking_token_budget": self.thinking_budget}
+            if self.thinking and self.thinking_budget else {})
 
     def context_window(self) -> int | None:
         if not hasattr(self, "_window"):
@@ -312,8 +313,8 @@ def get_model(
     if provider == "anthropic":
         return AnthropicModel(model)
     if provider == "openai":
-        return OpenAICompatibleModel(model, gpu_hourly_usd, base_url, thinking, temperature, top_p, top_k,
-                                     thinking_budget)
+        return OpenAICompatibleModel(model, gpu_hourly_usd, base_url, thinking, temperature, top_p,
+                                     top_k, thinking_budget)
     raise ValueError(f"Unknown model spec {spec!r} (use anthropic:<id> or openai:<model>)")
 
 

@@ -57,10 +57,12 @@ class Investigator:
         coverage = coverage_table(toolbox.store)
         as_of = toolbox.asof.date.isoformat()
         prompt_set = self.agents["research"].prompt_set
-        self.plan_system = (agent_prompt("plan.md", prompt_set).read_text().replace("{as_of}", as_of)
+        self.plan_system = (agent_prompt("plan.md", prompt_set).read_text()
+                            .replace("{as_of}", as_of)
                             .replace("{max_sub}", str(self.max_sub))
                             .replace("{coverage}", coverage))
-        self.combine_system = agent_prompt("combine.md", prompt_set).read_text().replace("{as_of}", as_of)
+        self.combine_system = (agent_prompt("combine.md", prompt_set).read_text()
+                               .replace("{as_of}", as_of))
 
     def run(self, question: str) -> Investigation:
         start = time.perf_counter()

@@ -130,7 +130,8 @@ class Resolver:
         if row["low"] is not None and row["high"] is not None:
             mid = (row["low"] + row["high"]) / 2
             values.append(_value(mid, row["unit"], ticker))
-            actual = self.resolve(kpi_id(ticker, metric, segment or "total", target)) if row["basis"] == "level" else None
+            actual = (self.resolve(kpi_id(ticker, metric, segment or "total", target))
+                      if row["basis"] == "level" else None)
             if actual and actual.values and mid:
                 reported = actual.values[0]["value"]
                 values += [_value(reported, row["unit"], ticker),

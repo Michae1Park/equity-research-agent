@@ -109,7 +109,7 @@ def driver_value(model, driver: str, quarter: str) -> dict | None:
     from era_agent.research.propose import _driver_history
 
     if quarter:
-        history = dict(zip(model.history[-8:], _driver_history(model, driver)))
+        history = dict(zip(model.history[-8:], _driver_history(model, driver), strict=False))
         value = history.get(quarter)
     else:
         value = model.assumptions[driver]

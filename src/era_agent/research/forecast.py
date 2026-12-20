@@ -69,7 +69,8 @@ def knobs(path: Path = KNOBS) -> dict:
 
 
 def overlays_for(ticker: str, settings: dict) -> tuple[str, ...]:
-    return ("nongaap",) if settings["forecast"].get("nongaap") and ticker in overlay_companies("nongaap") else ()
+    covered = settings["forecast"].get("nongaap") and ticker in overlay_companies("nongaap")
+    return ("nongaap",) if covered else ()
 
 
 def overlay_companies(name: str) -> list[str]:

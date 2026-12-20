@@ -7,24 +7,24 @@ from era_agent.prompts import PROMPTS
 from era_agent.research.refs import Resolver
 from era_agent.store import Store
 
-
 STRING = {"type": "string"}
 STRINGS = {"type": "array", "items": STRING}
+EVENT_TYPES = ["results", "guidance", "definition_change", "business_model", "m&a", "capital",
+               "regulation", "catalyst", "other"]
 EVENTS = answer_tool({
     "answer": STRING,
     "events": {"type": "array", "items": {
         "type": "object",
-        "properties": {"type": {"type": "string", "enum": ["results", "guidance", "definition_change", "business_model",
-                                                           "m&a", "capital", "regulation", "catalyst", "other"]},
+        "properties": {"type": {"type": "string", "enum": EVENT_TYPES},
                        "summary": STRING, "evidence": STRINGS},
         "required": ["type", "summary", "evidence"]}},
 }, ["answer", "events"])
+DEBATE_FIELDS = ("question", "bull", "bear", "hypothesis", "trigger", "gap")
 DEBATE = answer_tool({
     "answer": STRING,
     "debate": {"type": "object",
-               "properties": {k: STRING for k in ("question", "bull", "bear", "hypothesis", "trigger", "gap")}
-               | {"evidence": STRINGS},
-               "required": ["question", "bull", "bear", "hypothesis", "trigger", "gap", "evidence"]},
+               "properties": {k: STRING for k in DEBATE_FIELDS} | {"evidence": STRINGS},
+               "required": [*DEBATE_FIELDS, "evidence"]},
 }, ["answer", "debate"])
 
 

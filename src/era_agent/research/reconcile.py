@@ -17,7 +17,8 @@ def evidence_text(resolver: Resolver, ref: str) -> str:
     except Exception:  # noqa: BLE001
         found = None
     if found is None and ref.startswith("model:") and ":scratch" in ref:
-        return f"[{ref}] (the analyst's own scenario run: shows the change's effect, not evidence for it)"
+        return (f"[{ref}] (the analyst's own scenario run: shows the change's effect, "
+                "not evidence for it)")
     if found is None:
         return f"[{ref}] (not found in our data)"
     if found.chunk:
@@ -34,7 +35,8 @@ def history_line(model: Forecast | None, driver: str) -> str:
     except Exception:  # noqa: BLE001
         return ""
     quarters = model.history[-len(values):] if values else []
-    cells = ", ".join(f"{q} {v:.4g}" for q, v in zip(quarters, values) if v is not None)
+    cells = ", ".join(f"{q} {v:.4g}"
+                      for q, v in zip(quarters, values, strict=False) if v is not None)
     return f"Driver history: {cells}" if cells else ""
 
 
@@ -46,23 +48,26 @@ def proposals_view(votes: list[list[dict]], defaults: dict[str, float], resolver
             by_driver[c["driver"]].append((i, c))
     blocks = []
     for driver, items in sorted(by_driver.items()):
-        lines = [f"## {driver} (default {defaults.get(driver)}; proposed by {len(items)} of {len(votes)} analysts)"]
+        lines = [f"## {driver} (default {defaults.get(driver)}; "
+                 f"proposed by {len(items)} of {len(votes)} analysts)"]
         if history := history_line(model, driver):
             lines.append(history)
         for i, c in items:
             effect = c.get("effect") or {}
-            lines.append(f"### Analyst {i}: to {c['to']}"
-                         + (f" (alone moves revenue to {effect['revenue']:.2f}, EPS to {effect['eps_diluted']:.4f})"
-                            if effect else ""))
+            alone = (f" (alone moves revenue to {effect['revenue']:.2f}, "
+                     f"EPS to {effect['eps_diluted']:.4f})" if effect else "")
+            lines.append(f"### Analyst {i}: to {c['to']}{alone}")
             lines.append(f"Rationale: {c.get('why') or '(none given)'}")
-            lines += ["Evidence: " + evidence_text(resolver, str(ref)) for ref in c.get("evidence") or []] or ["Evidence: none cited"]
+            evidence = ["Evidence: " + evidence_text(resolver, str(ref))
+                        for ref in c.get("evidence") or []]
+            lines += evidence or ["Evidence: none cited"]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
 
 def reconcile(llm: Model, resolver: Resolver, ticker: str, target: str, votes: list[list[dict]],
-              defaults: dict[str, float], model: Forecast | None = None, views: list[str] | None = None
-              ) -> tuple[dict[str, float], list[dict]]:
+              defaults: dict[str, float], model: Forecast | None = None,
+              views: list[str] | None = None) -> tuple[dict[str, float], list[dict]]:
     proposed = defaultdict(list)
     for changes in votes:
         for c in changes:
@@ -71,7 +76,8 @@ def reconcile(llm: Model, resolver: Resolver, ticker: str, target: str, votes: l
         return {}, []
     prompt = agent_prompt("reconcile.md").read_text().format(
         votes=len(votes), ticker=ticker, target=target,
-        views="\n\n".join(f"Analyst {i}: {v}" for i, v in enumerate(views or [], 1)) or "(not given)",
+        views="\n\n".join(f"Analyst {i}: {v}" for i, v in enumerate(views or [], 1))
+        or "(not given)",
         proposals=proposals_view(votes, defaults, resolver, model))
     reply = llm.complete([{"role": "user", "content": prompt}], max_tokens=12000)
     try:

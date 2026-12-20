@@ -18,9 +18,13 @@ YEARS = {"type": "array", "items": {"type": "integer"}, "description": "Fiscal y
 PERIOD_KEY = {
     "type": "string",
     "x-pattern": r"FY\d{4}E?|\d{4}(Q[1-4]|E|-H1|-9M)?",
-    "x-form": "one period per item: a quarter 2026Q2, a fiscal year FY2025, a forecast year 2027E, or 2025-H1 / 2025-9M",
+    "x-form": "one period per item: a quarter 2026Q2, a fiscal year FY2025, a forecast year "
+              "2027E, or 2025-H1 / 2025-9M",
 }
-MONTH = {"type": "string", "x-pattern": r"\d{4}-\d{2}", "x-form": "YYYY-MM", "description": "YYYY-MM"}
+QUARTER_KEY = {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]"}
+NUMBER_MAP = {"type": "object", "additionalProperties": {"type": "number"}}
+MONTH = {"type": "string", "x-pattern": r"\d{4}-\d{2}", "x-form": "YYYY-MM",
+         "description": "YYYY-MM"}
 PERIODS = {
     "type": "array",
     "items": PERIOD_KEY,
@@ -70,7 +74,8 @@ SPECS = {
                 "expression": {"type": "string",
                                "description": "Arithmetic over the input names; leave out with op"},
                 "inputs": {"type": "object", "additionalProperties": {"type": "number"},
-                           "description": "Input name → number; a named op needs exactly its names"},
+                           "description": "Input name → number; a named op needs exactly its "
+                                          "names"},
             },
             "required": ["inputs"],
         },
@@ -112,10 +117,11 @@ SPECS |= {
         "financials",
         "Reported financial lines of a company by quarter and full year, from its XBRL "
         "filings: revenue, operating_income, pretax_income, income_tax, net_income, eps_diluted, "
-        "interest_income, operating_cash_flow and the others listed on an unknown metric. Non-operating "
-        "income (other income) is pretax_income minus operating_income. A quarter the filings don't report on its own "
-        "(usually Q4) comes with the cumulative figures to compute it from (FY, 9M, H1). Values "
-        "in USD (per share: USD/shares). Cite a value by its id.",
+        "interest_income, operating_cash_flow and the others listed on an unknown metric. "
+        "Non-operating income (other income) is pretax_income minus operating_income. A quarter "
+        "the filings don't report on its own (usually Q4) comes with the cumulative figures to "
+        "compute it from (FY, 9M, H1). Values in USD (per share: USD/shares). Cite a value by its "
+        "id.",
         {
             "type": "object",
             "properties": {
@@ -176,10 +182,10 @@ SPECS |= {
         "market_data",
         "Daily closing prices of a company's stock (or SPY), or a macro series: DGS10 (10-year "
         "Treasury yield, percent), DTWEXBGS (broad trade-weighted US dollar index; higher means a "
-        "stronger dollar), DEXUSEU and DEXUSUK (US dollars per euro and per pound, daily; higher means a "
-        "weaker dollar against them), RSFSDP (US retail sales at food services and drinking places, USD "
-        "millions, monthly), CPIAUCSL (consumer price index, monthly), UMCSENT (University of "
-        "Michigan consumer sentiment, monthly). Gives the last close "
+        "stronger dollar), DEXUSEU and DEXUSUK (US dollars per euro and per pound, daily; higher "
+        "means a weaker dollar against them), RSFSDP (US retail sales at food services and "
+        "drinking places, USD millions, monthly), CPIAUCSL (consumer price index, monthly), "
+        "UMCSENT (University of Michigan consumer sentiment, monthly). Gives the last close "
         "on or before each date asked for, or the series over a range. Cite a value by its id.",
         {
             "type": "object",
@@ -231,7 +237,8 @@ RESEARCH_SPECS = {
         {**ASK_SPECS["search_filings"].parameters,
          "properties": {**ASK_SPECS["search_filings"].parameters["properties"],
                         "more_queries": {"type": "array", "items": {"type": "string"},
-                                         "description": "Up to 2 more things to find in the same companies and periods"}}},
+                                         "description": "Up to 2 more things to find in the same "
+                                                        "companies and periods"}}},
     ),
 }
 
@@ -255,8 +262,9 @@ SPECS |= {
                           "description": "Model lines (default: the main ones)"},
                 "periods": {**PERIODS, "description": "e.g. 2026Q3, FY2027 (default: recent "
                             "quarters, the forecast and its fiscal years)"},
-                "review_period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q3",
-                                  "description": "A forecast quarter to review in depth, e.g. 2026Q3"},
+                "review_period": {**QUARTER_KEY, "x-form": "a quarter, e.g. 2026Q3",
+                                  "description": "A forecast quarter to review in depth, "
+                                                 "e.g. 2026Q3"},
             },
             "required": ["company"],
         },
@@ -282,14 +290,15 @@ SPECS |= {
                 "scenarios": {"type": "array", "items": {
                     "type": "object",
                     "properties": {"name": {"type": "string"},
-                                   "overrides": {"type": "object", "additionalProperties": {"type": "number"}},
-                                   "deltas": {"type": "object", "additionalProperties": {"type": "number"}}},
+                                   "overrides": NUMBER_MAP, "deltas": NUMBER_MAP},
                     "required": ["name"]},
-                    "description": "Up to 3 named scenarios, each with overrides or deltas; instead of the top-level ones"},
-                "period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q3",
-                           "description": "Optional: one forecast quarter to report besides the full years, "
-                                          "e.g. 2026Q3. Full-year columns (FY2026, FY2027) are always returned; "
-                                          "leave this out for a full-year question."},
+                    "description": "Up to 3 named scenarios, each with overrides or deltas; "
+                                   "instead of the top-level ones"},
+                "period": {**QUARTER_KEY, "x-form": "a quarter, e.g. 2026Q3",
+                           "description": "Optional: one forecast quarter to report besides the "
+                                          "full years, e.g. 2026Q3. Full-year columns (FY2026, "
+                                          "FY2027) are always returned; leave this out for a "
+                                          "full-year question."},
             },
             "required": ["company"],
         },
@@ -322,7 +331,7 @@ SPECS |= {
         {
             "type": "object",
             "properties": {"company": COMPANY,
-                           "period": {**PERIOD_KEY, "x-pattern": r"\d{4}Q[1-4]", "x-form": "a quarter, e.g. 2026Q2",
+                           "period": {**QUARTER_KEY, "x-form": "a quarter, e.g. 2026Q2",
                                       "description": "A reported quarter, e.g. 2026Q2"}},
             "required": ["company", "period"],
         },
@@ -429,10 +438,12 @@ class Toolbox:
             return tool_error("unknown_tool", f"unknown tool {name!r}",
                               f"call one of {list(TOOL_SETS[self.tool_set])}")
         spec = self._spec(name)
-        arguments = _coerce(arguments if isinstance(arguments, dict) else {}, spec.parameters["properties"])
+        given = arguments if isinstance(arguments, dict) else {}
+        arguments = _coerce(given, spec.parameters["properties"])
         found = problems(arguments, spec.parameters)
         if found:
-            return tool_error("bad_arguments", "; ".join(found), f"fix the arguments to match the {name} schema")
+            return tool_error("bad_arguments", "; ".join(found),
+                              f"fix the arguments to match the {name} schema")
         try:
             result = getattr(self, name)(**arguments)
         except (TypeError, AttributeError) as e:
@@ -460,7 +471,8 @@ class Toolbox:
         if more_queries:
             queries = [query, *more_queries[:MAX_QUERIES - 1]]
             share = max(1, min(int(k), 16) // len(queries))
-            results = [self.search_filings(q, companies, fiscal_years, share, periods, forms) for q in queries]
+            results = [self.search_filings(q, companies, fiscal_years, share, periods, forms)
+                       for q in queries]
             failed = next((r for r in results if "error" in r), None)
             if failed:
                 return failed
@@ -471,7 +483,8 @@ class Toolbox:
                     if key not in seen:
                         seen.add(key)
                         chunks.append(c | {"query": r["query"]})
-            return _fit({"queries": queries, "searches": [s for r in results for s in r["searches"]], "chunks": chunks})
+            searches = [s for r in results for s in r["searches"]]
+            return _fit({"queries": queries, "searches": searches, "chunks": chunks})
         if self.search is None:
             return {"error": "search is not available"}
         k = max(1, min(int(k), 16))
@@ -562,13 +575,15 @@ class Toolbox:
 
         ticker, specs = self._ticker(company), metrics()
         if metric not in specs:
-            hint = ({"hint": "other income is pretax_income minus operating_income; its history as our model "
-                             "defines it is the other_income driver in model_view with review_period"}
+            hint = ({"hint": "other income is pretax_income minus operating_income; its history as "
+                             "our model defines it is the other_income driver in model_view with "
+                             "review_period"}
                     if "other" in metric or "nonoperating" in metric else {})
             return {"error": f"unknown metric {metric!r}", "metrics": sorted(specs)} | hint
         quarters = derive(self.store, ticker, metric, specs[metric])
         reported = {(q.fiscal_year, q.period): q for q in quarters if q.derivation in REPORTED}
-        reported |= {(q.fiscal_year, q.period): q for q in cumulative(self.store, ticker, metric, specs[metric])}
+        reported |= {(q.fiscal_year, q.period): q
+                     for q in cumulative(self.store, ticker, metric, specs[metric])}
 
         def row(q) -> dict:
             return ({"id": q.id, "period": _key(q), "value": _round(q.value), "unit": q.unit}
@@ -769,7 +784,8 @@ class Toolbox:
             found = review(self.book, ticker, review_period, _shown, _unit, _round)
             if "error" in found:
                 return found
-            return {"company": ticker, "as_of": self.book.as_of, "forecast_from": self.book.base(ticker).model.forecast[0],
+            return {"company": ticker, "as_of": self.book.as_of,
+                    "forecast_from": self.book.base(ticker).model.forecast[0],
                     "id_format": f"model:{ticker}:{self.book.as_of}:base:<line>.<period>"} | found
         f = self.book.base(ticker)
         m = f.model
@@ -805,7 +821,8 @@ class Toolbox:
             if len(scenarios) > MAX_SCENARIOS:
                 return {"error": f"give at most {MAX_SCENARIOS} scenarios"}
             return {"company": ticker, "scenarios": [
-                {"name": sc["name"]} | self._scenario(ticker, sc.get("overrides"), sc.get("deltas"), period)
+                {"name": sc["name"]}
+                | self._scenario(ticker, sc.get("overrides"), sc.get("deltas"), period)
                 for sc in scenarios]}
         return {"company": ticker} | self._scenario(ticker, overrides, deltas, period)
 
@@ -839,17 +856,21 @@ class Toolbox:
                       base.assumptions | changes)
         version = self.book.add_scratch(model)
         val_base, val = self.book.valuation(ticker), self.book.valuation(ticker, version)
-        columns = ([period] if period else []) + sorted({c for c in model.columns if c.startswith("FY")})[-2:]
+        years = sorted({c for c in model.columns if c.startswith("FY")})[-2:]
+        columns = ([period] if period else []) + years
         rows = []
-        for line in ("revenue", "adj_ebitda", "net_income", "eps_diluted", "adj_net_income", "adj_eps", "free_cash_flow"):
+        for line in ("revenue", "adj_ebitda", "net_income", "eps_diluted", "adj_net_income",
+                     "adj_eps", "free_cash_flow"):
             if not any(x.name == line for x in model.lines):
                 continue
-            rows.append({"line": line} | {y: [_round(base.value(line, y)), _round(model.value(line, y))]
-                                          for y in columns})
+            rows.append({"line": line}
+                        | {y: [_round(base.value(line, y)), _round(model.value(line, y))]
+                           for y in columns})
         return {
             "version": version,
             "rows_are": "period: [base, scenario]",
-            "id_format": f"model:{ticker}:{self.book.as_of}:{version}:<line>.<period> (base: version base)",
+            "id_format": (f"model:{ticker}:{self.book.as_of}:{version}:<line>.<period> "
+                          "(base: version base)"),
             "changes": {k: _round(v, "fraction") for k, v in changes.items()},
             "clipped_to_bounds": clipped,
             "overrode_anchor": sorted(k for k in changes if k in {a.solve for a in f.anchors}),
@@ -953,8 +974,8 @@ def _main_lines(model) -> list[str]:
     build = [n for n in ("volume", "trips", "gross_bookings", "value_per_unit",
                          "gross_bookings_per_unit", "take_rate", "adj_ebitda_margin_gb")
              if n in names]
-    return build + [n for n in ("revenue", "adj_ebitda", "adj_ebitda_margin", "eps_diluted", "adj_eps",
-                                "free_cash_flow") if n in names]
+    return build + [n for n in ("revenue", "adj_ebitda", "adj_ebitda_margin", "eps_diluted",
+                                "adj_eps", "free_cash_flow") if n in names]
 
 
 def _bridge(prior, actual, period: str) -> dict | None:
@@ -993,13 +1014,14 @@ def _round(value, unit: str | None = None):
 
 REPORTED = ("direct", "instant")
 UNREPORTED_INPUTS = {"Q2": ("H1", "Q1"), "Q3": ("9M", "H1"), "Q4": ("FY", "9M")}
-UNREPORTED_NOTE = ("not reported as a quarter; the filings report the cumulative periods in inputs "
-                   "(H1 = first half, 9M = first nine months, FY = full year); compute it from them with the calculator")
+UNREPORTED_NOTE = ("not reported as a quarter; the filings report the cumulative periods in "
+                   "inputs (H1 = first half, 9M = first nine months, FY = full year); compute it "
+                   "from them with the calculator")
 
 
-MISSING_NOTE = ("no value in the filings available as of the research date: not filed yet (a quarter's 10-Q "
-                "comes after its earnings release) or not reported; take it from the latest release through "
-                "search_filings instead of asking again")
+MISSING_NOTE = ("no value in the filings available as of the research date: not filed yet (a "
+                "quarter's 10-Q comes after its earnings release) or not reported; take it from "
+                "the latest release through search_filings instead of asking again")
 
 
 def tool_error(code: str, message: str, hint: str | None = None) -> dict:
@@ -1011,7 +1033,8 @@ def _calculator_hint(arguments: dict) -> str | None:
     if op in OPERATIONS:
         names = OPERATIONS[op][0]
         example = ", ".join(f'"{n}": <number>' for n in names)
-        return f'{op} takes inputs named exactly {list(names)}: {{"op": "{op}", "inputs": {{{example}}}}}'
+        call = f'{{"op": "{op}", "inputs": {{{example}}}}}'
+        return f"{op} takes inputs named exactly {list(names)}: {call}"
     if arguments.get("op") and arguments.get("expression"):
         return "give either op or expression, not both"
     return None
@@ -1026,7 +1049,8 @@ def _key(q) -> str:
 def _pick(rows: list[dict], periods: list[str] | None) -> dict:
     if not periods:
         latest = sorted({r["period"] for r in rows}, key=_order)[-8:]
-        return _cap(sorted([r for r in rows if r["period"] in latest], key=lambda r: _order(r["period"])))
+        recent = [r for r in rows if r["period"] in latest]
+        return _cap(sorted(recent, key=lambda r: _order(r["period"])))
     wanted = list(dict.fromkeys(p.upper().replace(" ", "") for p in periods))
     rows = [r for r in rows if r["period"].upper() in wanted]
     found = {r["period"].upper() for r in rows}
@@ -1070,7 +1094,8 @@ def chunk_view(chunk: ChunkRecord) -> dict:
 
 def _fit(found: dict, limit: int = SEARCH_CHARS) -> dict:
     chunks = list(found["chunks"])
-    while len(chunks) > 1 and len(json.dumps(found | {"chunks": chunks}, ensure_ascii=False)) > limit:
+    while (len(chunks) > 1
+           and len(json.dumps(found | {"chunks": chunks}, ensure_ascii=False)) > limit):
         chunks.pop()
     dropped = len(found["chunks"]) - len(chunks)
     return found | {"chunks": chunks} | ({"dropped_chunks": dropped} if dropped else {})

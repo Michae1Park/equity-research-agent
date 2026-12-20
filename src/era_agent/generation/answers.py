@@ -1,7 +1,8 @@
 from era_agent.generation.verify import verify_claim
 from era_agent.store import Store
 
-JUDGMENT_FIELDS = ("view", "assumptions_at_risk", "proposed_changes", "would_change_my_mind", "confidence")
+JUDGMENT_FIELDS = ("view", "assumptions_at_risk", "proposed_changes", "would_change_my_mind",
+                   "confidence")
 
 
 def finalize(raw: dict, store: Store, sec=None, book=None) -> dict:

@@ -141,16 +141,19 @@ def logged_complete(complete):
         finally:
             r = response
             _write(
-                "INSERT INTO llm_calls (id, run_id, scope, model, system, messages, tools, tool_choice, max_tokens, "
-                "response, tool_calls, stop_reason, input_tokens, output_tokens, latency_s, cost_usd, error, ts, "
-                "reasoning) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO llm_calls (id, run_id, scope, model, system, messages, tools, "
+                "tool_choice, max_tokens, response, tool_calls, stop_reason, input_tokens, "
+                "output_tokens, latency_s, cost_usd, error, ts, reasoning) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (uuid.uuid4().hex, _run_id.get(), _scope.get(), getattr(self, "name", None),
-                 system, _json(messages), _json(tools), _json(tool_choice) if isinstance(tool_choice, dict) else tool_choice, max_tokens,
+                 system, _json(messages), _json(tools),
+                 _json(tool_choice) if isinstance(tool_choice, dict) else tool_choice, max_tokens,
                  r.text if r else None, _json(r.tool_calls) if r else None,
                  r.stop_reason if r else None, r.input_tokens if r else None,
                  r.output_tokens if r else None,
                  r.latency_s if r else round(time.monotonic() - started, 3),
-                 r.cost_usd if r else None, error, time.time(), getattr(r, "reasoning", None) or None),
+                 r.cost_usd if r else None, error, time.time(),
+                 getattr(r, "reasoning", None) or None),
             )
 
     return wrapper

@@ -13,9 +13,9 @@ from era_agent.agent.tools import Toolbox, tool_error
 from era_agent.generation.answers import finalize, unparsed
 from era_agent.generation.generate import corpus_table
 from era_agent.generation.verify import numbers_in, unit_scale
-from era_agent.research.refs import Resolver
 from era_agent.models import Model, ToolSpec, parse_json
 from era_agent.prompts import DEFAULT_SET, PROMPTS, agent_prompt
+from era_agent.research.refs import Resolver
 
 PROMPT = PROMPTS / "agent.md"
 SEC_GUIDANCE = (
@@ -33,7 +33,8 @@ ANSWER_DOC = "Submit your final answer. Call it once, alone, when you are done; 
 
 
 def answer_tool(properties: dict, required: list[str]) -> ToolSpec:
-    return ToolSpec(ANSWER, ANSWER_DOC, strict({"type": "object", "properties": properties, "required": required}))
+    return ToolSpec(ANSWER, ANSWER_DOC,
+                    strict({"type": "object", "properties": properties, "required": required}))
 
 
 ANSWER_SPEC = ToolSpec(
@@ -42,7 +43,8 @@ ANSWER_SPEC = ToolSpec(
     strict({
         "type": "object",
         "properties": {
-            "answer": {"type": "string", "description": "The answer in plain language, citing claims as [1], [2]"},
+            "answer": {"type": "string",
+                       "description": "The answer in plain language, citing claims as [1], [2]"},
             "claims": {
                 "type": "array",
                 "items": {
@@ -65,22 +67,26 @@ ANSWER_SPEC = ToolSpec(
             "scope_notice": NULLABLE_STRING,
             "abstained": {"type": "boolean"},
             "assumptions": {"type": "array", "items": {"type": "object", "properties": {
-                "driver": {"type": "string"}, "value": {"type": ["number", "null"]}, "source": NULLABLE_STRING},
+                "driver": {"type": "string"}, "value": {"type": ["number", "null"]},
+                "source": NULLABLE_STRING},
                 "required": ["driver"]},
                 "description": "The model drivers behind the model numbers in the answer"},
         },
         "required": ["answer", "claims", "abstained"],
     }),
 )
-IDS = {"type": "array", "items": {"type": "string"}, "description": "ids from tool results that support it"}
+IDS = {"type": "array", "items": {"type": "string"},
+       "description": "ids from tool results that support it"}
 RESEARCH_FIELDS = {
-    "view": {"type": "string", "description": "Your view and the reasoning behind it, citing claims as [1], [2]"},
+    "view": {"type": "string",
+             "description": "Your view and the reasoning behind it, citing claims as [1], [2]"},
     "assumptions_at_risk": {"type": "array", "items": {"type": "object", "properties": {
-        "driver": {"type": "string"}, "current": {"type": ["number", "null"]}, "why": {"type": "string"},
-        "evidence": IDS}, "required": ["driver", "why", "evidence"]}},
+        "driver": {"type": "string"}, "current": {"type": ["number", "null"]},
+        "why": {"type": "string"}, "evidence": IDS}, "required": ["driver", "why", "evidence"]}},
     "proposed_changes": {"type": "array", "items": {"type": "object", "properties": {
         "driver": {"type": "string"}, "from": {"type": "number"}, "to": {"type": "number"},
-        "scenario_version": {"type": ["string", "null"]}, "why": {"type": "string"}, "evidence": IDS},
+        "scenario_version": {"type": ["string", "null"]}, "why": {"type": "string"},
+        "evidence": IDS},
         "required": ["driver", "from", "to", "why", "evidence"]}},
     "would_change_my_mind": {"type": "string"},
     "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
@@ -108,10 +114,11 @@ CALLS_LEFT = " [tool calls left: {left}]"
 FORCE_ANSWER = {"type": "function", "function": {"name": ANSWER}}
 REPEATED = "You already made this exact call; its result is above. Use it, or answer."
 CONTEXT_FULL = " …(cut: the context is full; answer from what you have)"
-REVIEW = ("Before this answer is final, fix these problems:\n{problems}\nEvery number in \"answer\" "
-          "needs its own claim whose \"value\" is that number as the tool or calculator gave it, citing "
-          "the ids that hold it (a calculated number cites its calculator call and its inputs' ids). "
-          "Call tools if you need to, then call the answer tool again with the corrected answer.")
+REVIEW = ("Before this answer is final, fix these problems:\n{problems}\nEvery number in "
+          "\"answer\" needs its own claim whose \"value\" is that number as the tool or calculator "
+          "gave it, citing the ids that hold it (a calculated number cites its calculator call and "
+          "its inputs' ids). Call tools if you need to, then call the answer tool again with the "
+          "corrected answer.")
 LABELS = re.compile(r"\[\d+\]|\b(?=\w*[A-Za-z])(?=\w*\d)\w+\b|\b(?:19|20)\d\d\b")
 MATCH_TOLERANCE = 0.005
 SMALL_COUNT = 100
@@ -119,17 +126,19 @@ CHARS_PER_TOKEN = 3
 COMPACT_AT = 0.85
 MIN_COMPACT_SHARE = 0.25
 MAX_CUTS = 2
-CUT_OFF = ("Your last turn used all its output room on reasoning and did nothing. Reason briefly, then act: "
-           "call a tool or the answer tool.")
+CUT_OFF = ("Your last turn used all its output room on reasoning and did nothing. Reason briefly, "
+           "then act: call a tool or the answer tool.")
 COMPACT_SYSTEM = (
-    "You keep the working notes of an equity research analyst whose conversation is being compacted. "
-    "Merge the new transcript into the existing notes and return the full updated notes under exactly these "
-    "headings:\n## Question\n## Findings (each with its exact numbers and the ids that support it)\n"
-    "## Drivers examined (driver, current value, what the evidence says)\n## Scenarios run (version, changes, result)\n"
-    "## Open questions and next steps\nKeep every id and number exactly as written; drop nothing already in the "
-    "notes unless the transcript contradicts it. Do not answer the question.")
-COMPACTED = ("Earlier turns were compacted into these notes; the question above is unchanged. Tool results "
-             "summarised here are still valid evidence and their ids may be cited.\n\n{notes}")
+    "You keep the working notes of an equity research analyst whose conversation is being "
+    "compacted. Merge the new transcript into the existing notes and return the full updated notes "
+    "under exactly these headings:\n## Question\n## Findings (each with its exact numbers and the "
+    "ids that support it)\n## Drivers examined (driver, current value, what the evidence says)\n"
+    "## Scenarios run (version, changes, result)\n## Open questions and next steps\nKeep every id "
+    "and number exactly as written; drop nothing already in the notes unless the transcript "
+    "contradicts it. Do not answer the question.")
+COMPACTED = ("Earlier turns were compacted into these notes; the question above is unchanged. "
+             "Tool results summarised here are still valid evidence and their ids may be cited."
+             "\n\n{notes}")
 MIN_RESULT_CHARS = 400
 
 
@@ -172,9 +181,11 @@ class State(TypedDict):
     stop: str
 
 
-def build_system(toolbox: Toolbox, max_calls: int, prompt=PROMPT, prompt_set: str = DEFAULT_SET) -> str:
+def build_system(toolbox: Toolbox, max_calls: int, prompt=PROMPT,
+                 prompt_set: str = DEFAULT_SET) -> str:
     if toolbox.tool_set in ("ask", "research"):
-        nongaap = toolbox.tool_set == "research" and toolbox.book.settings["forecast"].get("nongaap")
+        nongaap = (toolbox.tool_set == "research"
+                   and toolbox.book.settings["forecast"].get("nongaap"))
         default = agent_prompt(f"{toolbox.tool_set}{'-nongaap' if nongaap else ''}.md", prompt_set)
         return (
             (default if prompt == PROMPT else prompt).read_text()
@@ -207,7 +218,8 @@ def coverage_table(store) -> str:
         earliest = min(f.period_end_date for f in filings)
         forms = "; ".join(f"{f} {latest[f]}" for f in ("ER", "10-Q", "10-K", "DEF14A")
                           if f in latest)
-        lines.append(f"- {ticker} {names[ticker]}{_also_known_as(ticker, names[ticker])}: {forms}; from {earliest}")
+        also = _also_known_as(ticker, names[ticker])
+        lines.append(f"- {ticker} {names[ticker]}{also}: {forms}; from {earliest}")
     return "\n".join(lines)
 
 
@@ -287,10 +299,12 @@ class Agent:
         if last is None:
             return 0
         if last.kind == "compact":
-            return sum(len(_render(m)) for m in state["messages"]) // CHARS_PER_TOKEN + len(self.system) // CHARS_PER_TOKEN
+            rendered = sum(len(_render(m)) for m in state["messages"])
+            return rendered // CHARS_PER_TOKEN + len(self.system) // CHARS_PER_TOKEN
         since = 0
         for message in reversed(state["messages"]):
-            since += (len(json.dumps(message.get("tool_calls") or "", default=str)) + len(str(message.get("content") or ""))
+            since += (len(json.dumps(message.get("tool_calls") or "", default=str))
+                      + len(str(message.get("content") or ""))
                       + len(message.get("reasoning") or ""))
             if message["role"] == "assistant":
                 break
@@ -314,8 +328,8 @@ class Agent:
         notes = response.text.strip() or state["notes"]
         step = Step("compact", round(time.perf_counter() - started, 3), text=notes,
                     input_tokens=response.input_tokens, output_tokens=response.output_tokens)
-        kept = [*messages[:question + 1], {"role": "user", "content": COMPACTED.format(notes=notes)},
-                *messages[tail:]]
+        kept = [*messages[:question + 1],
+                {"role": "user", "content": COMPACTED.format(notes=notes)}, *messages[tail:]]
         return {"messages": kept, "notes": notes, "steps": state["steps"] + [step]}
 
     def _model(self, state: State) -> dict:
@@ -330,7 +344,8 @@ class Agent:
         if over and messages[-1]["role"] != "user":
             messages = messages + [{"role": "user", "content": ANSWER_NOW}]
         first = state["turns"] == 0
-        tools = [self.answer_spec] if over else self.toolbox.specs + ([] if first else [self.answer_spec])
+        later = [] if first else [self.answer_spec]
+        tools = [self.answer_spec] if over else self.toolbox.specs + later
         started = time.perf_counter()
         response = self.model.complete(
             messages,
@@ -358,7 +373,8 @@ class Agent:
         submitted = next((c for c in response.tool_calls if c.name == ANSWER), None)
         if response.tool_calls and not submitted and not over:
             return update
-        if response.stop_reason == "length" and not response.tool_calls and not response.text.strip():
+        empty = not response.tool_calls and not response.text.strip()
+        if response.stop_reason == "length" and empty:
             if state.get("cuts", 0) < MAX_CUTS:
                 return update | {"messages": messages + [{"role": "user", "content": CUT_OFF}],
                                  "cuts": state.get("cuts", 0) + 1, "stop": "retry"}
@@ -368,7 +384,8 @@ class Agent:
         if submitted:
             step.name, step.arguments = ANSWER, submitted.arguments
             raw = submitted.arguments if isinstance(submitted.arguments, dict) else {}
-            found = [submitted.error] if submitted.error else schema_problems(raw, self.answer_spec.parameters)
+            found = ([submitted.error] if submitted.error
+                     else schema_problems(raw, self.answer_spec.parameters))
             update["reply"] = json.dumps(raw, ensure_ascii=False)
             if found:
                 raw = {**raw, "format_error": True}
@@ -388,9 +405,11 @@ class Agent:
             return update | {"reply": state["draft"], "stop": "answered"}
         if found:
             if not state["retried"] and not over:
-                content = (json.dumps(tool_error("bad_answer", "; ".join(map(str, found)), JSON_ONLY))
+                problems = "; ".join(map(str, found))
+                content = (json.dumps(tool_error("bad_answer", problems, JSON_ONLY))
                            if submitted else JSON_ONLY)
-                return update | {"messages": messages + back(content), "retried": True, "stop": "retry"}
+                return update | {"messages": messages + back(content), "retried": True,
+                                 "stop": "retry"}
         elif self.review and not over and not state["reviewed"]:
             problems = self._problems(raw, state)
             if problems:
@@ -422,21 +441,24 @@ class Agent:
         seen = "\n".join(json.dumps(s.result, ensure_ascii=False, default=str)
                          for s in state["steps"] if s.kind == "tool")
         out = []
-        for field in ("assumptions_at_risk", "proposed_changes"):
-            for item in raw.get(field) or []:
+        for kind in ("assumptions_at_risk", "proposed_changes"):
+            for item in raw.get(kind) or []:
                 if not isinstance(item, dict):
                     continue
                 cited = [e for e in item.get("evidence") or [] if isinstance(e, str)]
                 if not cited:
-                    out.append(f"- {field} {item.get('driver')}: cite the ids that support it in \"evidence\".")
+                    out.append(f"- {kind} {item.get('driver')}: cite the ids that support it "
+                               "in \"evidence\".")
                 for e in cited:
                     if e not in seen and not self._resolves(e):
-                        out.append(f"- {field} {item.get('driver')}: \"{e}\" is not an id any tool returned.")
+                        out.append(f"- {kind} {item.get('driver')}: \"{e}\" is not an id any "
+                                   "tool returned.")
         return out
 
     def _resolves(self, ref: str) -> bool:
         try:
-            return Resolver(self.toolbox.store, self.toolbox.sec, self.toolbox.book).resolve(ref) is not None
+            resolver = Resolver(self.toolbox.store, self.toolbox.sec, self.toolbox.book)
+            return resolver.resolve(ref) is not None
         except Exception:  # noqa: BLE001
             return False
 
@@ -486,9 +508,13 @@ class Agent:
         return {"messages": messages, "steps": steps, "calls": calls}
 
 
+def _field(call, name: str):
+    return getattr(call, name) if hasattr(call, name) else call.get(name)
+
+
 def _render(message: dict) -> str:
-    calls = "".join(f"\n[call {c.name if hasattr(c, 'name') else c.get('name')} "
-                    f"{json.dumps(getattr(c, 'arguments', None) if hasattr(c, 'arguments') else c.get('arguments'), default=str)}]"
+    calls = "".join(f"\n[call {_field(c, 'name')} "
+                    f"{json.dumps(_field(c, 'arguments'), default=str)}]"
                     for c in message.get("tool_calls") or [])
     return f"{message['role']}: {message.get('content') or ''}{calls}"
 
@@ -514,7 +540,10 @@ def _same_number(number, claim: dict) -> bool:
     if abs(abs(number.value) - abs(value)) <= MATCH_TOLERANCE:
         return True
     scale = unit_scale(claim.get("unit"))
-    return bool(number.scale and scale) and abs(abs(number.value * number.scale) - abs(value * scale)) <= MATCH_TOLERANCE * number.scale
+    if not (number.scale and scale):
+        return False
+    gap = abs(abs(number.value * number.scale) - abs(value * scale))
+    return gap <= MATCH_TOLERANCE * number.scale
 
 
 def _key(name: str, arguments: dict | None) -> str:

@@ -80,7 +80,7 @@ def _driver_history(model: Model, name: str) -> list[float | None]:
     quarters = model.history[-8:]
     if name == "share_change":
         shares = [model.value("shares_diluted", q) for q in model.history[-9:]]
-        changes = [b / a - 1 if a and b else None for a, b in zip(shares, shares[1:])]
+        changes = [b / a - 1 if a and b else None for a, b in zip(shares, shares[1:], strict=False)]
         return [None] * (len(quarters) - len(changes)) + changes
     if name == "ng_other_adj":
         return [model.value("ng_other", q) for q in quarters]
@@ -117,10 +117,11 @@ def proposer_model(config: dict):
         return get_model(config["model"], base_url=config.get("base_url"), thinking=False)
     budget = config["thinking_budget"]
     if budget >= config["budget"]["max_tokens"]:
-        raise ValueError(f"proposer.thinking_budget ({budget}) must be below proposer.budget.max_tokens "
-                         f"({config['budget']['max_tokens']}), or reasoning leaves no room for the answer")
-    return get_model(config["model"], base_url=config.get("base_url"), thinking=True, thinking_budget=budget,
-                     **THINKING_SAMPLING)
+        raise ValueError(f"proposer.thinking_budget ({budget}) must be below "
+                         f"proposer.budget.max_tokens ({config['budget']['max_tokens']}), "
+                         "or reasoning leaves no room for the answer")
+    return get_model(config["model"], base_url=config.get("base_url"), thinking=True,
+                     thinking_budget=budget, **THINKING_SAMPLING)
 
 
 def propose(model: Model, store: Store, anchored: dict[str, float], settings: dict,

@@ -36,7 +36,8 @@ class Quarter:
         if self.period in CUMULATIVE:
             key = f"{self.fiscal_year}-{self.period}"
         else:
-            key = f"FY{self.fiscal_year}" if self.period == "FY" else f"{self.fiscal_year}{self.period}"
+            year = self.fiscal_year
+            key = f"FY{year}" if self.period == "FY" else f"{year}{self.period}"
         return f"q:{self.ticker}:{self.metric}:{key}"
 
 
@@ -74,13 +75,17 @@ def basis_change(rows: list[dict], since: str = "") -> tuple[str, float] | None:
     events = []
     for (start, end), copies in versions.items():
         copies.sort(key=lambda r: r["filed"])
-        for old, new in zip(copies, copies[1:]):
-            if new["filed"] >= since and old["value"] > 0 and new["value"] > 0 and abs(new["value"] / old["value"] - 1) >= BASIS_CHANGE:
-                events.append((new["filed"], _span(start, end) == "Q", end, new["value"] / old["value"]))
+        for old, new in zip(copies, copies[1:], strict=False):
+            positive = old["value"] > 0 and new["value"] > 0
+            ratio = new["value"] / old["value"] if positive else None
+            if new["filed"] >= since and positive and abs(ratio - 1) >= BASIS_CHANGE:
+                events.append((new["filed"], _span(start, end) == "Q", end, ratio))
     if not events:
         return None
     latest = max(e[0] for e in events)
-    episode = [e for e in events if (date.fromisoformat(latest) - date.fromisoformat(e[0])).days <= BASIS_EPISODE_DAYS]
+    latest_day = date.fromisoformat(latest)
+    episode = [e for e in events
+               if (latest_day - date.fromisoformat(e[0])).days <= BASIS_EPISODE_DAYS]
     _, _, _, ratio = max(episode, key=lambda e: (e[1], e[2], e[0]))
     return min(e[0] for e in episode), ratio
 
@@ -102,7 +107,8 @@ def _on_new_basis(latest: dict[tuple, dict], rows: list[dict], since: str) -> di
             for k, r in latest.items()}
 
 
-def _visible(store: Store, ticker: str, concepts: list[str], since: str | None = None) -> dict[tuple, dict]:
+def _visible(store: Store, ticker: str, concepts: list[str],
+             since: str | None = None) -> dict[tuple, dict]:
     by_concept = {}
     for concept in concepts:
         rows = [r for r in store.facts(ticker, [concept]) if r["source"] == "companyfacts"]
