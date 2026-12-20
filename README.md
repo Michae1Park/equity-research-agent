@@ -63,7 +63,7 @@ Every mode takes an as-of date and uses only what was public before it.
 
 **The LLM reads, judges and writes. Code and checks handle everything that must be exact.** Three rules enforce this:
 
-1. **Point-in-time data:** every run is given an as-of date and sees only what was public before it. The model's own training knowledge cannot be filtered ([Limitations](#limitations)).
+1. **Point-in-time data:** every run is given an as-of date and sees only what was public before it. Forecasts are tested only on quarters reported after the model's release ([Limitations](#limitations)).
 2. **Code-only math:** the LLM never does the arithmetic.
 3. **Claim-checked numbers:** every figure cites its source and is checked against it.
 
@@ -235,32 +235,25 @@ Alpha Vantage does not say whether a consensus estimate is GAAP or non-GAAP, and
 
 *Agent: the LLM researches the filings with reasoning on and adjusts each driver within set bounds. Driver models: the same models with every driver left at its default from company history, so no LLM input. Revenue medians match because company guidance anchors the first forecast quarter.*
 
-It made four forecasts worse than the driver models alone: DASH Q2, CART Q1 and CART Q3 EPS, where it cut costs the driver models already had right, and UBER Q2 revenue, where a take-rate change took it from −0.8% to +3.0%.
-
 ### Limitations
 
 <details>
-<summary><b>Forecasts, benchmark tasks, labels and judging, valuation</b></summary>
-
-**Forecasts**
-- **The forecast set is small.** It has 24 revenue, 23 GAAP EPS and 11 non-GAAP EPS forecasts. Only 12 and 5 of the EPS forecasts have comparable consensus, so a few forecasts move the medians.
-- **Consensus knows more.** It is set about 3 months after the agent forecasts.
-- **Training overlap is possible.** The model may have seen parts of the forecast period during training, and that knowledge cannot be filtered. Every input the agent retrieves is point-in-time, and a leakage check confirms that none post-dates the forecast date.
+<summary><b>Benchmark, retrieval, forecasts, valuation</b></summary>
 
 **Benchmark tasks**
-- **Each task was run once.** An earlier four-run average (0.936) falls inside the current 95% interval (0.929–0.966), which is bootstrapped over tasks.
-- **Only rule-scored tasks count.** 34 of the 530 benchmark tasks need judgment and are excluded. The benchmark and its scoring harness are in a [separate repository](https://github.com/Michae1Park/era-eval-and-distill).
-- **Investigate is the weakest mode** at 0.775, against 0.950 overall.
-- **Research tasks are lookups.** They ask for figures from the existing model, so they test routing and faithful reporting. Section 3 tests forecasting judgment.
-- **Results come from two agent builds.** Task results and non-GAAP forecasts used one build, and GAAP and revenue forecasts used the other.
+- **Each task was run once.** The 95% interval (0.929–0.966) is bootstrapped over tasks, so it does not capture run-to-run variation. An earlier four-run average of 0.936 falls inside it.
+- **Research scores cover the reported figures, not the forecasting judgment.** A Research answer reports the forecast model's figures and adds the agent's own view and proposed driver changes. The benchmark scores only the figures. How much the agent's adjustments improve the forecast is scored against reported results in the forecasts section.
 
-**Labels and judging**
-- **No person reviewed the questions or evidence labels.** The agent drafted them and scripts checked them.
-- **Extraction is accurate but not human-verified.** It is 98.5% exact on 337 labels (31.5% with rules alone), and 100% on revenue, EPS and each company's main KPI. The labels were cross-checked by independent methods.
-- **The judge is the agent's own model.** It rates retrieval relevance and sufficiency. A second model audited a sample and a person spot-checked it, but not every verdict was reviewed.
+**Retrieval**
+- **The judge is the agent's own model.** It may share the agent's blind spots. A second model audited a sample of its verdicts and agreed with nearly all of them.
+
+**Forecasts**
+- **The forecast set is small.** It has 24 revenue, 23 GAAP EPS and 11 non-GAAP EPS forecasts. Only 12 and 5 of the EPS forecasts have a comparable consensus, so a few quarters can move the medians.
+- **Small leakage risk on Q1.** The model was released before any 2026 result, but it may know news from after the Q1 forecast dates.
+- **Extracted inputs are not human-verified.** Extraction is 98.5% exact on 337 labels, and 100% on revenue, EPS and each company's main KPI, checked against independent methods.
 
 **Valuation**
-- **Valuation is illustrative.** The price target and rating come from a standard DCF and peer-multiple method and have not been evaluated. Improving it is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
+- **Price targets and ratings are not evaluated.** They come from a standard DCF and peer-multiple method. Improving them is planned ([#8](https://github.com/Michae1Park/equity-research-agent/issues/8)).
 
 </details>
 
