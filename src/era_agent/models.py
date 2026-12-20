@@ -14,6 +14,7 @@ PRICES = {
     "claude-haiku-4-5": (1.00, 5.00),
     "claude-opus-5-5": (4.00, 20.00),
 }
+THINKING_SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20}
 
 
 @dataclass

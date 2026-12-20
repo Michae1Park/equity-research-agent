@@ -253,3 +253,27 @@ def test_valuation_checks_stop_on_wacc_below_growth_or_bad_weights():
     assert layer2.wacc_gt_g({"cost_of_capital": {"wacc": 0.03}}, settings).status == "fail"
     settings["scenarios"]["weights"]["bull"] = 0.3
     assert layer2.weights(settings).status == "fail"
+
+
+def proposer_config(**overrides):
+    return {"model": "openai:m", "base_url": "http://localhost:8001/v1",
+            "budget": {"max_calls": 10, "max_context": 16000, "max_tokens": 16000}} | overrides
+
+
+def test_proposer_thinks_only_when_configured_and_then_samples_as_research_mode():
+    from era_agent.research.propose import proposer_model
+
+    plain = proposer_model(proposer_config())
+    assert plain._extra["chat_template_kwargs"] == {"enable_thinking": False}
+    thinking = proposer_model(proposer_config(thinking=True, thinking_budget=8000))
+    assert thinking._extra["chat_template_kwargs"] == {"enable_thinking": True}
+    assert thinking._extra["thinking_token_budget"] == 8000
+    assert (thinking.temperature, thinking.top_p, thinking._extra["top_k"]) == (0.6, 0.95, 20)
+
+
+def test_proposer_refuses_a_thinking_budget_that_leaves_no_room_for_the_answer():
+    from era_agent.research.propose import proposer_model
+
+    with pytest.raises(ValueError, match="thinking_budget"):
+        proposer_model(proposer_config(thinking=True, thinking_budget=8000,
+                                       budget={"max_calls": 10, "max_context": 16000, "max_tokens": 3000}))

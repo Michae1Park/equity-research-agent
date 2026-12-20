@@ -4,7 +4,7 @@ from statistics import median
 
 from era_agent.agent.loop import Agent, answer_tool
 from era_agent.agent.tools import Toolbox
-from era_agent.models import get_model, parse_json
+from era_agent.models import THINKING_SAMPLING, get_model, parse_json
 from era_agent.prompts import PROMPTS
 from era_agent.research.model.graph import Model
 from era_agent.research.refs import Resolver, parse
@@ -112,13 +112,24 @@ def driver_view(model: Model, bounds: dict[str, tuple[float, float]], anchored: 
     return "\n".join(rows)
 
 
+def proposer_model(config: dict):
+    if not config.get("thinking"):
+        return get_model(config["model"], base_url=config.get("base_url"), thinking=False)
+    budget = config["thinking_budget"]
+    if budget >= config["budget"]["max_tokens"]:
+        raise ValueError(f"proposer.thinking_budget ({budget}) must be below proposer.budget.max_tokens "
+                         f"({config['budget']['max_tokens']}), or reasoning leaves no room for the answer")
+    return get_model(config["model"], base_url=config.get("base_url"), thinking=True, thinking_budget=budget,
+                     **THINKING_SAMPLING)
+
+
 def propose(model: Model, store: Store, anchored: dict[str, float], settings: dict,
             search=None) -> tuple[dict[str, float], list[Proposal], list[dict]]:
     config = settings["proposer"]
     fade_bounds = tuple(settings["forecast"]["fade_bounds"])
     bounds = proposer_bounds(model, set(anchored), settings["forecast"]["tax_rate_bounds"]) | {
         "fade": fade_bounds}
-    llm = get_model(config["model"], base_url=config.get("base_url"), thinking=False)
+    llm = proposer_model(config)
     budget = config["budget"]
     agent = Agent(llm, Toolbox(store, search, None, "ask"), max_calls=budget["max_calls"],
                   max_tokens=budget["max_tokens"], max_context=budget["max_context"],
