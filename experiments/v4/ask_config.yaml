@@ -16,7 +16,7 @@ generation:
   thinking: false
   max_tokens: 4000
 
-agent:                                                  # tool set ask, prompts/ask.md
+agent:                                                  # tool set ask, prompts/27b/ask.md
   max_calls: 20
   max_turns: 20
   max_context: 20000

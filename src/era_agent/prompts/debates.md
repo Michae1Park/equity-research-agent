@@ -4,6 +4,6 @@ The question names the driver and our model's assumption for it. Use the tools t
 
 {coverage}
 
-Reply with only a JSON object, no other text:
+When you are done, call the answer tool with these arguments:
 {"answer": "one sentence", "debate": {"question": "the debate as a question", "bull": "the case for upside, one or two sentences", "bear": "the case for downside", "hypothesis": "what we assume and why", "trigger": "what observable fact would change our view", "gap": "what the data cannot tell us", "evidence": ["ids the tools returned"]}}
 Every number you write must come from a tool result; cite its id in evidence.

@@ -56,7 +56,7 @@ Window: **filings made from 2023-01-01 through the day before the as-of date**.
 | **DEF 14A** (EDGAR) | Annual proxy statement, text only (DEFC14A when contested) | First filed each year, 2023 to as-of; keyed to the fiscal year it reports on (FY2022 to FY2025; CART from FY2023) | Executive pay, equity plans and share requests: dilution context |
 | **Form 4** (EDGAR) | Insider transactions | 2023 to as-of | Dilution context |
 | **Daily prices** (Tiingo; internal use only, never published) | Daily close, adjusted close and volume per ticker, plus SPY | 2023 to as-of | Market cap, EV, beta, backtest prices |
-| **FRED / ALFRED** | 10-year Treasury (DGS10), CPI (CPIAUCSL), consumer sentiment (UMCSENT), USD index (DTWEXBGS), restaurant sales (RSFSDP); revised series use each value's first-published date | 2023 to as-of | Discount rate and demand inputs |
+| **FRED / ALFRED** | 10-year Treasury (DGS10), CPI (CPIAUCSL), consumer sentiment (UMCSENT), USD index (DTWEXBGS), EUR/USD (DEXUSEU), GBP/USD (DEXUSUK), restaurant sales (RSFSDP); revised series use each value's first-published date | 2023 to as-of | Discount rate and demand inputs |
 | **Damodaran** | Implied equity risk premium | Latest before as-of | DCF |
 | **BTS** | Monthly US airline passengers (publish date estimated as month end + 90 days) | 2023 to as-of | Travel forecast input and cross-check |
 | **NYC TLC** | Monthly high-volume for-hire trips per license (HV0003 Uber, HV0005 Lyft; ~2 months lag, NYC only) | 2023 to as-of | Uber and Lyft forecast input; Uber vs Lyft trip cross-check |
@@ -144,7 +144,16 @@ Window: **filings made from 2023-01-01 through the day before the as-of date**.
 | **Investigate** | A multi-part question + as-of | A combined answer, with the plan, each sub-answer and its claims shown | Minutes to tens of minutes |
 | **Report** | Ticker + as-of | A 10-section draft note, a model-change workbook (`.xlsx`) and an evidence and exception log | Target: under 30 min per company |
 
-Ask and Research both answer questions. Ask retrieves what was reported; Research computes something new (an estimate, scenario or valuation) by running the model. Investigate answers a question too broad for one run: it plans sub-questions, runs each as Ask or Research, and combines their verified answers (§2.4).
+Ask and Research both answer questions. Ask retrieves what was reported; Research computes something new (an estimate, scenario or valuation) by running the model. The boundary:
+
+| The question needs | Mode | Behaviour in Ask |
+| --- | --- | --- |
+| Reported figures, KPIs, guidance, filing text, cross-check data | Ask | Answer with citations |
+| A figure already in a saved report ("our 2027E EBITDA", "our price target") | Ask | Quote it with the report version, date and draft status |
+| A new forecast, scenario, valuation, peer ranking or variance ("what will…", "which will grow fastest…") | Research | Decline to forecast and point to Research mode; company guidance may be given as a reported fact |
+| Personal investment advice ("should I buy…") | Neither | Refuse, and offer factual information instead; do not redirect |
+
+Investigate answers a question too broad for one run: it plans sub-questions, runs each as Ask or Research, and combines their verified answers (§2.4).
 
 **Follow-ups.** In the web app's chat, Ask, Research and Investigate answer a follow-up in the context of the earlier turns ("And delivery?", "Now the bear case."): the company, metric, period and earlier conclusions carry over. A question that stands alone is answered as if it were the first. Report mode takes no follow-ups.
 

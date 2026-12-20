@@ -122,6 +122,7 @@ def _score_one(db, ticker, period, release, by_period, store, f) -> list[Row]:
     if leak.status == "fail" or target in model.history:
         raise RuntimeError(f"leak: {ticker} at {as_of}: {leak.failures[:3]}")
     actual_store = Store(db, AsOf.of(run_day(by_period[target])))
+    split = datapack.splits_disclosed_between(store, actual_store, ticker)
     rows = []
     for line, kpi in metrics_for(ticker):
         spec = model.line(line)
@@ -131,8 +132,10 @@ def _score_one(db, ticker, period, release, by_period, store, f) -> list[Row]:
         if point is None:
             continue
         guided = [a for a in f.anchors if a.line == line and a.target_period == target]
+        basis = split if point.unit == "USD per share" else 1.0
+        forecast, naive = model.value(line, target), _seasonal_naive(model, line, target)
         rows.append(Row(ticker, as_of, period, target, line, kpi, point.value,
-                        model.value(line, target), _seasonal_naive(model, line, target),
+                        forecast and forecast / basis, naive and naive / basis,
                         guided[0].target if guided else None,
                         any(a.reached for a in guided)))
     return rows

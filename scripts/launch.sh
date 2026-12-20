@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the whole web UI stack: model server (:8001), API (:8000) and UI dev server (:5173).
 #
-#   scripts/launch.sh                    # the default model, qwen3.6-27b-fp8
+#   scripts/launch.sh                    # the default model, qwen3.6-27b-int4
 #   scripts/launch.sh qwen3.5-9b         # another serve_vllm.sh preset
 #
 #   HOST=127.0.0.1 scripts/launch.sh     # this machine only (default 0.0.0.0: the whole network)
@@ -12,7 +12,7 @@ set -euo pipefail
 # ERA_CPUSET (env or .env) optionally pins processes to those CPU cores, e.g. 16-31.
 ERA_CPUSET=${ERA_CPUSET:-$(sed -n 's/^ERA_CPUSET=//p' "$(dirname "$0")/../.env" 2>/dev/null || true)}
 
-preset=${1:-qwen3.6-27b-fp8}
+preset=${1:-qwen3.6-27b-int4}
 HOST=${HOST:-0.0.0.0}
 cd "$(dirname "$0")/.."
 mkdir -p output/logs

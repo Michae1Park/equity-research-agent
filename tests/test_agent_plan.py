@@ -4,6 +4,7 @@ from era_agent.agent.loop import Run
 from era_agent.agent.plan import NOT_FROM_SUB, Investigator
 from era_agent.agent.tools import Toolbox
 from era_agent.generation.answers import finalize
+from era_agent.prompts import DEFAULT_SET
 from test_agent_loop import ANSWER, Scripted
 from test_agent_tools import FACT, make_sec, make_store
 
@@ -17,6 +18,7 @@ def plan(*subs) -> str:
 class Stub:
     def __init__(self, toolbox, fail=False):
         self.toolbox, self.fail, self.asked = toolbox, fail, []
+        self.prompt_set = DEFAULT_SET
 
     def run(self, question):
         self.asked.append(question)
@@ -28,13 +30,12 @@ class Stub:
 def investigator(tmp_path, replies, fail=False):
     toolbox = Toolbox(make_store(tmp_path), None, make_sec(tmp_path), "ask")
     agents = {"ask": Stub(toolbox, fail), "research": Stub(toolbox, fail)}
-    return Investigator(Scripted(replies), agents, max_sub=2, max_follow=1), agents
+    return Investigator(Scripted(replies), agents, max_sub=2), agents
 
 
 def test_sub_questions_run_alone_then_the_answer_is_combined_and_checked(tmp_path):
     inv, agents = investigator(tmp_path, [
         plan(("What was Apple's R&D expense in fiscal 2025?", "ask")),
-        plan(),
         json.dumps(ANSWER),
     ])
     result = inv.run(QUESTION)
@@ -46,7 +47,7 @@ def test_sub_questions_run_alone_then_the_answer_is_combined_and_checked(tmp_pat
 def test_a_claim_citing_an_id_no_sub_answer_cited_is_unverified(tmp_path):
     claim = ANSWER["claims"][0] | {"chunk_ids": [FACT, "kpi:AAPL:revenue:2025Q4"]}
     inv, _ = investigator(tmp_path, [
-        plan(("What was Apple's R&D expense in fiscal 2025?", "ask")), plan(),
+        plan(("What was Apple's R&D expense in fiscal 2025?", "ask")),
         json.dumps(ANSWER | {"claims": [claim]}),
     ])
     checked = inv.run(QUESTION).answer["claims"][0]
@@ -60,15 +61,13 @@ def test_bad_sub_questions_are_rejected_and_the_plan_cut_to_its_limit(tmp_path):
              ("What was Apple's R&D in FY2025?", "ask"),
              ("What was Apple's R&D in FY2024?", "ask"),
              ("What was Apple's R&D in FY2023?", "ask")),
-        plan(("What was Apple's R&D in FY2025?", "ask"),
-             ("What was Apple's revenue in FY2025?", "research")),
         json.dumps(ANSWER),
     ])
     result = inv.run(QUESTION)
     assert agents["ask"].asked == ["What was Apple's R&D in FY2025?",
                                    "What was Apple's R&D in FY2024?"]
-    assert [(s.id, s.follow_up) for s in result.sub_runs][-1] == ("s3", True)
-    assert len(result.log) == 4
+    assert [s.id for s in result.sub_runs] == ["s1", "s2"]
+    assert len(result.log) == 3
 
 
 def test_an_unusable_plan_falls_back_to_one_research_run(tmp_path):
@@ -80,7 +79,7 @@ def test_an_unusable_plan_falls_back_to_one_research_run(tmp_path):
 
 def test_a_failed_sub_run_is_a_gap_the_combiner_sees(tmp_path):
     inv, _ = investigator(tmp_path, [
-        plan(("What was Apple's R&D expense in fiscal 2025?", "ask")), plan(),
+        plan(("What was Apple's R&D expense in fiscal 2025?", "ask")),
         json.dumps({"answer": "R&D is not available.", "claims": [], "abstained": True}),
     ], fail=True)
     result = inv.run(QUESTION)

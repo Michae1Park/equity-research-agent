@@ -12,6 +12,10 @@ forecast:
     take_rate: 0.005         # 50 bps (§7.3)
     margin: 0.02             # 200 bps for EBITDA margins
   tax_rate_bounds: [0.10, 0.30]
+  nongaap: false             # true adds non-GAAP EPS and its bridge from the GAAP model (templates/nongaap.yaml),
+                             # with its own research prompt; only the bridge drivers can then be changed
+  nongaap_tax_rate_bounds: [0.10, 0.35]
+  nongaap_tax_rate_fallback: 0.21  # US statutory rate, when fewer than 4 quarters fit the non-GAAP rate
   outside:                   # spec §3.2 outside inputs (research/outside.py, §7.3)
     method: nowcast          # nowcast | "off" (ablation; quoted: YAML reads off as false)
     weight: 0.5              # × the fit's R²: how far g0 moves toward the outside nowcast
@@ -34,9 +38,13 @@ scenarios:
 
 proposer:
   method: defaults           # defaults | llm (ablation, §11.3)
-  model: openai:Qwen/Qwen3.6-27B-FP8
+  model: openai:cyankiwi/Qwen3.6-27B-AWQ-INT4
   base_url: http://localhost:8001/v1
   budget: {max_calls: 10, max_context: 16000, max_tokens: 3000}
+  thinking: false            # Qwen's reasoning mode, as research mode runs it (model-card sampling)
+  thinking_budget: 8000      # reasoning tokens when thinking; keep below budget.max_tokens (research mode: 16000)
+  votes: 1                   # proposer runs; > 1 keeps a driver only when most runs move it the same way, at their median
+  events: false              # feed the events review (S2) into the proposer
 
 budgets:                     # spec §2.3 requirement 8: each LLM step's calls and tokens
   events: {max_calls: 8, max_context: 16000, max_tokens: 3000}   # S2, one run

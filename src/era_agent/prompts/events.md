@@ -4,6 +4,6 @@ Use the tools (search_filings on the latest release and 10-Q, company_kpis, guid
 
 {coverage}
 
-Reply with only a JSON object, no other text:
+When you are done, call the answer tool with these arguments:
 {"answer": "one sentence", "events": [{"type": "results | guidance | definition_change | business_model | m&a | capital | regulation | catalyst | other", "summary": "one sentence; any number in it copied from a tool result", "evidence": ["ids the tools returned"]}]}
 At most 8 events, most important first. Every event needs at least one evidence id.

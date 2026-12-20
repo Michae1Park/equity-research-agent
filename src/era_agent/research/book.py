@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from era_agent.research.forecast import Forecast, forecast, knobs
-from era_agent.research.model.graph import Model
+from era_agent.research.model.graph import Model, build
 from era_agent.store import Store
 
 
@@ -16,6 +16,7 @@ class Book:
     scratch: dict[str, Model] = field(default_factory=dict)
     valuations: dict[str, dict] = field(default_factory=dict)
     earlier: dict[str, "Book"] = field(default_factory=dict)
+    pinned: dict[tuple[str, str], dict[str, float]] = field(default_factory=dict)
 
     def at(self, as_of: str) -> "Book":
         if as_of >= self.as_of:
@@ -34,8 +35,15 @@ class Book:
         if ticker not in self.forecasts:
             defaults = dict(self.settings, proposer=dict(self.settings["proposer"],
                                                          method="defaults"))
-            self.forecasts[ticker] = forecast(self.store, ticker, defaults)
+            f = forecast(self.store, ticker, defaults)
+            if pins := self.pins(ticker):
+                f.model = build(ticker, f.model.template, f.model.as_of, f.model.history, f.pack,
+                                f.model.forecast, f.model.assumptions | pins)
+            self.forecasts[ticker] = f
         return self.forecasts[ticker]
+
+    def pins(self, ticker: str) -> dict[str, float]:
+        return self.pinned.get((ticker, self.as_of), {})
 
     def model(self, ticker: str, version: str) -> Model | None:
         if version == "base":
@@ -82,8 +90,11 @@ class Book:
             found = variance(self, ticker, version[4:]).get("bridge") or {}
             return {"value": found[key], "unit": "USD millions"} if found.get(key) is not None \
                 else None
-        line, _, period = key.rpartition(".")
         model = self.model(ticker, version)
+        driver, _, quarter = key.partition("@")
+        if model is not None and driver in model.assumptions:
+            return driver_value(model, driver, quarter)
+        line, _, period = key.rpartition(".")
         if model is None or not any(x.name == line for x in model.lines):
             return None
         value, unit = model.value(line, period), model.line(line).unit
@@ -92,6 +103,19 @@ class Book:
         if unit == "fraction":
             return {"value": value * 100, "unit": "percent"}
         return {"value": value, "unit": unit}
+
+
+def driver_value(model, driver: str, quarter: str) -> dict | None:
+    from era_agent.research.propose import _driver_history
+
+    if quarter:
+        history = dict(zip(model.history[-8:], _driver_history(model, driver), strict=False))
+        value = history.get(quarter)
+    else:
+        value = model.assumptions[driver]
+    if value is None:
+        return None
+    return {"values": [{"value": value, "unit": ""}, {"value": value * 100, "unit": "percent"}]}
 
 
 SAVED_VERSION = re.compile(r"v\d+")

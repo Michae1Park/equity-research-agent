@@ -14,6 +14,7 @@ PRICES = {
     "claude-haiku-4-5": (1.00, 5.00),
     "claude-opus-5-5": (4.00, 20.00),
 }
+THINKING_SAMPLING = {"temperature": 0.6, "top_p": 0.95, "top_k": 20}
 
 
 @dataclass
@@ -45,6 +46,7 @@ class Response:
     stop_reason: str
     provider_content: list | None = None
     cost_usd: float = 0.0
+    reasoning: str = ""
 
     def message(self) -> dict:
         return {
@@ -52,6 +54,7 @@ class Response:
             "content": self.text,
             "tool_calls": self.tool_calls,
             "provider_content": self.provider_content,
+            "reasoning": self.reasoning,
         }
 
 
@@ -89,7 +92,9 @@ class AnthropicModel:
                 {"name": t.name, "description": t.description, "input_schema": t.parameters}
                 for t in tools
             ]
-            if tool_choice:
+            if isinstance(tool_choice, dict):
+                kwargs["tool_choice"] = {"type": "tool", "name": tool_choice["function"]["name"]}
+            elif tool_choice:
                 kwargs["tool_choice"] = {"type": tool_choice}
         if system:
             kwargs["system"] = system
@@ -166,6 +171,9 @@ class OpenAICompatibleModel:
     base_url: str = "http://localhost:8001/v1"
     thinking: bool | None = None
     temperature: float = 0.0
+    top_p: float | None = None
+    top_k: int | None = None
+    thinking_budget: int | None = None
     name: str = field(init=False)
 
     def __post_init__(self):
@@ -182,7 +190,9 @@ class OpenAICompatibleModel:
             {"chat_template_kwargs": {"enable_thinking": self.thinking}}
             if self.thinking is not None
             else {}
-        )
+        ) | ({"top_k": self.top_k} if self.top_k else {}) | (
+            {"thinking_token_budget": self.thinking_budget}
+            if self.thinking and self.thinking_budget else {})
 
     def context_window(self) -> int | None:
         if not hasattr(self, "_window"):
@@ -221,6 +231,7 @@ class OpenAICompatibleModel:
             messages=chat,
             max_tokens=max_tokens,
             temperature=self.temperature,
+            **({"top_p": self.top_p} if self.top_p else {}),
             extra_body=self._extra or None,
             **kwargs,
         )
@@ -243,6 +254,7 @@ class OpenAICompatibleModel:
             model=self.name,
             stop_reason=choice.finish_reason or "",
             cost_usd=latency * self.gpu_hourly_usd / 3600,
+            reasoning=_reasoning(choice.message),
         )
 
 
@@ -262,12 +274,20 @@ def _openai_messages(messages: list[dict]) -> list[dict]:
                     }
                     for c in m["tool_calls"]
                 ]
+            if m.get("reasoning"):
+                message["reasoning"] = m["reasoning"]
             result.append(message)
         elif m["role"] == "tool":
             result.append(
                 {"role": "tool", "tool_call_id": m["tool_call_id"], "content": m["content"]}
             )
     return result
+
+
+def _reasoning(message) -> str:
+    extra = getattr(message, "model_extra", None) or {}
+    return (getattr(message, "reasoning_content", None) or getattr(message, "reasoning", None)
+            or extra.get("reasoning_content") or extra.get("reasoning") or "")
 
 
 def strip_reasoning(text: str) -> str:
@@ -285,12 +305,16 @@ def get_model(
     base_url: str = "http://localhost:8001/v1",
     thinking: bool | None = None,
     temperature: float = 0.0,
+    top_p: float | None = None,
+    top_k: int | None = None,
+    thinking_budget: int | None = None,
 ) -> Model:
     provider, _, model = spec.partition(":")
     if provider == "anthropic":
         return AnthropicModel(model)
     if provider == "openai":
-        return OpenAICompatibleModel(model, gpu_hourly_usd, base_url, thinking, temperature)
+        return OpenAICompatibleModel(model, gpu_hourly_usd, base_url, thinking, temperature, top_p,
+                                     top_k, thinking_budget)
     raise ValueError(f"Unknown model spec {spec!r} (use anthropic:<id> or openai:<model>)")
 
 

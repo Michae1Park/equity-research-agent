@@ -75,7 +75,11 @@ class Model:
         }
 
 
+OVERLAY = "+"
+
+
 def load_template(name: str, ticker: str) -> tuple[list[Line], dict]:
+    name, *overlays = name.split(OVERLAY)
     template = yaml.safe_load((TEMPLATES / f"{name}.yaml").read_text())
     if ticker not in template.get("companies", {}):
         raise ValueError(f"{ticker} has no binding in template {name!r}")
@@ -88,6 +92,11 @@ def load_template(name: str, ticker: str) -> tuple[list[Line], dict]:
         specs[line_name] = spec
     for line_name in binding.get("drop", []):
         specs.pop(line_name)
+    for overlay in overlays:
+        layer = yaml.safe_load((TEMPLATES / f"{overlay}.yaml").read_text())
+        if ticker not in layer["companies"]:
+            raise ValueError(f"{ticker} is not covered by overlay {overlay!r}")
+        specs |= layer["lines"]
     _expand_forecast(specs, template.get("forecast") or {})
     lines = [_line(n, s, binding.get("sources", {})) for n, s in specs.items()]
     labels = [x.label for x in lines]

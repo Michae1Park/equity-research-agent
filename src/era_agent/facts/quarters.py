@@ -9,6 +9,9 @@ from era_agent.store import Store
 METRICS_FILE = Path(__file__).with_name("metrics.yaml")
 MAX_GAP_USD = 1e6
 SPANS = {"Q": (85, 95), "H1": (178, 184), "9M": (270, 276), "FY": (360, 368)}
+CUMULATIVE = ("H1", "9M")
+BASIS_CHANGE = 0.03
+BASIS_EPISODE_DAYS = 400
 
 
 def metrics() -> dict[str, dict]:
@@ -30,7 +33,11 @@ class Quarter:
 
     @property
     def id(self) -> str:
-        key = f"FY{self.fiscal_year}" if self.period == "FY" else f"{self.fiscal_year}{self.period}"
+        if self.period in CUMULATIVE:
+            key = f"{self.fiscal_year}-{self.period}"
+        else:
+            year = self.fiscal_year
+            key = f"FY{year}" if self.period == "FY" else f"{year}{self.period}"
         return f"q:{self.ticker}:{self.metric}:{key}"
 
 
@@ -60,13 +67,56 @@ def recast_years(store: Store, ticker: str, concepts: list[str]) -> set[int]:
     return years
 
 
-def _visible(store: Store, ticker: str, concepts: list[str]) -> dict[tuple, dict]:
+def basis_change(rows: list[dict], since: str = "") -> tuple[str, float] | None:
+    versions: dict[tuple, list[dict]] = {}
+    for r in rows:
+        if r["start"] is not None:
+            versions.setdefault((r["start"], r["end"]), []).append(r)
+    events = []
+    for (start, end), copies in versions.items():
+        copies.sort(key=lambda r: r["filed"])
+        for old, new in zip(copies, copies[1:], strict=False):
+            positive = old["value"] > 0 and new["value"] > 0
+            ratio = new["value"] / old["value"] if positive else None
+            if new["filed"] >= since and positive and abs(ratio - 1) >= BASIS_CHANGE:
+                events.append((new["filed"], _span(start, end) == "Q", end, ratio))
+    if not events:
+        return None
+    latest = max(e[0] for e in events)
+    latest_day = date.fromisoformat(latest)
+    episode = [e for e in events
+               if (latest_day - date.fromisoformat(e[0])).days <= BASIS_EPISODE_DAYS]
+    _, _, _, ratio = max(episode, key=lambda e: (e[1], e[2], e[0]))
+    return min(e[0] for e in episode), ratio
+
+
+def reclassified_since(store: Store, ticker: str) -> str | None:
+    spec = metrics()["revenue"]
+    rows = [r for r in store.facts(ticker, spec.get("companies", {}).get(ticker, spec["concepts"]))
+            if r["source"] == "companyfacts"]
+    change = basis_change(rows)
+    return change and change[0]
+
+
+def _on_new_basis(latest: dict[tuple, dict], rows: list[dict], since: str) -> dict[tuple, dict]:
+    change = basis_change(rows, since)
+    if change is None:
+        return latest
+    since, ratio = change
+    return {k: (r if r["filed"] >= since else r | {"value": r["value"] * ratio, "basis": ratio})
+            for k, r in latest.items()}
+
+
+def _visible(store: Store, ticker: str, concepts: list[str],
+             since: str | None = None) -> dict[tuple, dict]:
     by_concept = {}
     for concept in concepts:
         rows = [r for r in store.facts(ticker, [concept]) if r["source"] == "companyfacts"]
         by_concept[concept] = store.asof.latest(
             rows, key=lambda r: (r["start"], r["end"]), published=lambda r: r["filed"]
         )
+        if since:
+            by_concept[concept] = _on_new_basis(by_concept[concept], rows, since)
     chosen: dict[tuple, dict] = {}
     for year in sorted({int(end[:4]) for latest in by_concept.values() for _, end in latest}):
         for latest in by_concept.values():
@@ -77,14 +127,49 @@ def _visible(store: Store, ticker: str, concepts: list[str]) -> dict[tuple, dict
     return chosen
 
 
-def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
+def _by_year(facts: dict[tuple, dict]) -> dict[int, dict[str, dict]]:
+    by_year: dict[int, dict[str, dict]] = {}
+    for (start, end), r in facts.items():
+        if start is None:
+            continue
+        span, d = _span(start, end), date.fromisoformat(end)
+        if span is None or d.month not in (3, 6, 9, 12):
+            continue
+        if span == "Q":
+            name = f"Q{d.month // 3}"
+        elif date.fromisoformat(start) != date(d.year, 1, 1):
+            continue
+        else:
+            name = span
+        by_year.setdefault(d.year, {})[name] = r
+    return by_year
+
+
+def cumulative(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
+    if spec["kind"] != "flow":
+        return []
     concepts = spec.get("companies", {}).get(ticker, spec["concepts"])
-    facts = _visible(store, ticker, concepts)
+    restated = restated_periods(store, ticker, concepts)
+    return [
+        Quarter(ticker, metric, year, name, r["value"], r["unit"], "direct", [r["id"]], r["filed"],
+                (r["start"], r["end"]) in restated)
+        for year, p in sorted(_by_year(_visible(store, ticker, concepts)).items())
+        for name, r in p.items() if name in CUMULATIVE
+    ]
+
+
+def derive(store: Store, ticker: str, metric: str, spec: dict,
+           reclassified: str | None = None) -> list[Quarter]:
+    concepts = spec.get("companies", {}).get(ticker, spec["concepts"])
+    facts = _visible(store, ticker, concepts, reclassified if spec["kind"] == "flow" else None)
     restated = restated_periods(store, ticker, concepts)
     kind = spec["kind"]
     out: list[Quarter] = []
 
     def q(year, period, value, unit, derivation, rows):
+        estimated = sorted({r["basis"] for r in rows if "basis" in r})
+        if estimated:
+            derivation = f"{derivation}, basis_estimated x{estimated[-1]:.3f}"
         out.append(
             Quarter(
                 ticker,
@@ -107,28 +192,16 @@ def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
                 q(d.year, f"Q{d.month // 3}", r["value"], r["unit"], "instant", [r])
         return out
 
-    by_year: dict[int, dict[str, dict]] = {}
-    for (start, end), r in facts.items():
-        if start is None:
-            continue
-        span, d = _span(start, end), date.fromisoformat(end)
-        if span is None or d.month not in (3, 6, 9, 12):
-            continue
-        if span == "Q":
-            name = f"Q{d.month // 3}"
-        elif date.fromisoformat(start) != date(d.year, 1, 1):
-            continue
-        else:
-            name = span
-        by_year.setdefault(d.year, {})[name] = r
-
-    for year, p in sorted(by_year.items()):
+    for year, p in sorted(_by_year(facts).items()):
         unit = next(iter(p.values()))["unit"]
         if "FY" in p:
             q(year, "FY", p["FY"]["value"], unit, "direct", [p["FY"]])
         for n, (ytd, prior) in enumerate(((None, None), ("H1", "Q1"), ("9M", "H1")), start=1):
             name = f"Q{n}"
-            if name in p:
+            exact = _exact_from_newer(p, name)
+            if exact:
+                q(year, name, exact[0], unit, exact[1], exact[2])
+            elif name in p:
                 q(year, name, p[name]["value"], unit, "direct", [p[name]])
             elif kind == "flow" and ytd in p and prior in p:
                 q(
@@ -151,6 +224,17 @@ def derive(store: Store, ticker: str, metric: str, spec: dict) -> list[Quarter]:
         elif "Q4" in p:
             q(year, "Q4", p["Q4"]["value"], unit, "direct", [p["Q4"]])
     return out
+
+
+def _exact_from_newer(p: dict[str, dict], name: str) -> tuple[float, str, list[dict]] | None:
+    if name not in p or "basis" not in p[name]:
+        return None
+    routes = {"Q1": (("H1", "Q2"),), "Q2": (("H1", "Q1"),), "Q3": (("9M", "H1"),)}[name]
+    for total, part in routes:
+        if total in p and part in p and "basis" not in p[total] and "basis" not in p[part]:
+            return (p[total]["value"] - p[part]["value"], f"{total.lower()}_minus_{part.lower()}",
+                    [p[total], p[part]])
+    return None
 
 
 def checks(

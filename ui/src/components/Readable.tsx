@@ -78,7 +78,7 @@ function Cite({ n, claim, onSource }: { n: string; claim?: Claim; onSource: (id:
 }
 
 /** One sentence or line: figures highlighted, [n] markers as clickable chips. */
-function Cited({ text, claims, onSource }: { text: string; claims: Map<string, Claim>; onSource: (id: string) => void }) {
+export function Cited({ text, claims, onSource }: { text: string; claims: Map<string, Claim>; onSource: (id: string) => void }) {
   const parts = text.split(/(\[\d+\])/g)
   return <>{parts.map((p, i) => {
     const m = /^\[(\d+)\]$/.exec(p)

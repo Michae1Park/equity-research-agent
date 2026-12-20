@@ -194,7 +194,8 @@ calculator(inputs: {name: number}, op?: pct_change | cagr | ratio | percent_of |
 
 ```text
 financials(company, metric: str, periods?: [period])
-→ {company, metric, rows: [{id, period, value, unit, derivation: direct | ytd_diff | fy_minus_9m | instant, restated?: true}]}
+→ {company, metric, rows: [{id, period, value, unit, restated?: true}
+                          | {period, value: null, note, inputs: [row]}  (a quarter not reported on its own: the cumulative figures to compute it from)]}
 error: unknown metric → {error, metrics: [str]}
 ```
 
@@ -202,7 +203,7 @@ error: unknown metric → {error, metrics: [str]}
 {"call": {"company": "UBER", "metric": "revenue", "periods": ["2026Q2"]},
  "result": {"company": "UBER", "metric": "revenue",
             "rows": [{"id": "q:UBER:revenue:2026Q2", "period": "2026Q2", "value": 14191000000.0,
-                      "unit": "USD", "derivation": "direct"}]}}
+                      "unit": "USD"}]}}
 ```
 
 ### facts · `company_kpis`
@@ -277,7 +278,7 @@ crosscheck(series: tlc | bts, companies?: [str], start?: month, end?: month)
  "result": {"series": "tlc",
             "coverage": "NYC only, trips completed by each license; a directional check on Mobility volume, not a company total. TLC publishes about two months after the month.",
             "unit": "trips",
-            "rows": [{"id": "cc:tlc:HV0003:2026-05-01", "series": "UBER", "month": "2026-05", "value": 15354816.0}]}}
+            "rows": [{"id": "cc:tlc:HV0003:2026-05-01", "series": "UBER", "month": "2026-05", "value": 15354816.0, "yoy_pct": 2.1}]}}
 ```
 
 ### reports · `research_report`
@@ -332,10 +333,12 @@ model_view(company, lines?: [str], periods?: [period])
 ### model · `run_scenario`
 
 ```text
-run_scenario(company, overrides?: {assumption: value}, deltas?: {assumption: delta})    # at least one
-→ {company, version: "scratch-<n>", changes: {assumption: value}, clipped_to_bounds: {assumption: [lo, hi]},
-   overrode_anchor: [assumption], rows: [{line, period, base, scenario, id, base_id}],
-   price_target: {base, scenario, id, base_id}, rating: {base, scenario}}
+run_scenario(company, overrides?: {assumption: value}, deltas?: {assumption: delta}, period?: quarter)    # at least one
+run_scenario(company, scenarios: [{name, overrides?, deltas?}] (≤ 3), period?: quarter)
+→ {company, version: "scratch-<n>", rows_are, id_format, changes: {assumption: value},
+   clipped_to_bounds: {assumption: [lo, hi]}, overrode_anchor: [assumption],
+   rows: [{line, <period>: [base, scenario], ...}], price_target: {base, scenario, id, base_id}, rating: {base, scenario}}
+   (with scenarios: {company, scenarios: [{name, version, ...as above}]})
 error: unknown driver or no change → {error, drivers: [str]}
 ```
 
@@ -344,22 +347,22 @@ error: unknown driver or no change → {error, drivers: [str]}
 | `overrides` | The driver's new value |
 | `deltas` | Added to the driver's base value (see it with `model_view`) |
 | Values | Fractions ([§7 Assumptions](#assumptions)): a take rate 50 bps lower is a delta of `-0.005` |
-| Allowed drivers | Every `.g0` and `.shift0` with history, and `fade`. A driver anchored to guidance may be changed too: the scenario replaces the anchor |
+| Allowed drivers | Every `.g0` and `.shift0` with history, `fade`, `tax_rate`, `share_change`, `other_income` (USD millions per quarter), and drivers anchored to guidance (within ±0.1 of the anchored value): the scenario replaces the anchor |
 | `overrode_anchor` | The changed drivers that a guidance anchor had solved: the scenario departs from guidance, and an answer should say so. Empty otherwise |
 | `changes` | The final value of each changed driver, after clipping |
 | `clipped_to_bounds` | Each driver that was clipped, with its `[lo, hi]` |
-| `rows` | `revenue`, `adj_ebitda`, `eps_diluted`, `free_cash_flow` for the last two FY columns, base vs scenario |
+| `rows` | `revenue`, `adj_ebitda`, `net_income`, `eps_diluted`, `free_cash_flow`: `[base, scenario]` for `period` (if given) and the last two FY columns. Ids follow `id_format` |
 
 In the example, the base `take_rate_mobility.shift0` is `-0.0527` (the mobility take rate 5.27 points below the same quarter last year). The delta `+0.005` makes it `-0.0477`, inside its bounds, so nothing is clipped.
 
 ```json
 {"call": {"company": "UBER", "deltas": {"take_rate_mobility.shift0": 0.005}},
  "result": {"company": "UBER", "version": "scratch-1",
+            "rows_are": "period: [base, scenario]",
+            "id_format": "model:UBER:2026-08-06:scratch-1:<line>.<period> (base: version base)",
             "changes": {"take_rate_mobility.shift0": -0.0477}, "clipped_to_bounds": {},
             "overrode_anchor": [],
-            "rows": [{"line": "revenue", "period": "FY2027", "base": 63587.5395, "scenario": 63906.8998,
-                      "id": "model:UBER:2026-08-06:scratch-1:revenue.FY2027",
-                      "base_id": "model:UBER:2026-08-06:base:revenue.FY2027"}],
+            "rows": [{"line": "revenue", "FY2026": [57045.24, 57120.5], "FY2027": [63587.5395, 63906.8998]}],
             "price_target": {"base": 79.2364, "scenario": 80.6961,
                              "id": "model:UBER:2026-08-06:val-scratch-1:price_target",
                              "base_id": "model:UBER:2026-08-06:val-base:price_target"},

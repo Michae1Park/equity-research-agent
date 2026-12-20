@@ -39,7 +39,7 @@ def test_data_ids_resolve_as_of_the_store(tmp_path):
     resolver = Resolver(box.store)
     assert resolver.resolve("kpi:AAPL:units:2025Q3").values[0]["value"] == 61.2
     guide = resolver.resolve("guide:AAPL:revenue_growth:2025Q4")
-    assert [v["value"] for v in guide.values] == [5, 7]
+    assert [v["value"] for v in guide.values] == [5, 7, 6]
     assert resolver.resolve("q:AAPL:revenue:2025Q3").values[0]["value"] == 94.04e9
     assert resolver.resolve("px:AAPL:2025-11-03").values[0]["value"] == 100.0
     assert resolver.resolve("px:AAPL:2025-11-04") is None
@@ -71,7 +71,7 @@ def test_ask_tools(tmp_path):
     assert [r["id"] for r in kpis["rows"]] == ["kpi:AAPL:units:2025Q3"]
     assert "metrics" in box.call("financials", {"company": "AAPL", "metric": "bogus"})
     revenue = box.call("financials", {"company": "AAPL", "metric": "revenue"})["rows"]
-    assert [(r["period"], r["derivation"]) for r in revenue] == [("2025Q3", "direct")]
+    assert [(r["period"], r["id"]) for r in revenue] == [("2025Q3", "q:AAPL:revenue:2025Q3")]
     guide = box.call("guidance", {"company": "AAPL", "periods": ["2025Q4"]})["rows"]
     assert guide[0]["id"] == "guide:AAPL:revenue_growth:2025Q4"
     assert guide[0]["issued_in"] == "2025Q3"

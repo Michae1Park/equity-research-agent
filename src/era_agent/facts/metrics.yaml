@@ -79,3 +79,10 @@ short_term_investments:
 interest_expense:
   kind: flow
   concepts: [InterestExpenseNonoperating, InterestExpense, InterestExpenseDebt]
+pretax_income:  # GAAP income before income taxes; UBER tags it before equity-method income
+  kind: flow
+  concepts: [IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest,
+             IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments]
+interest_income:  # interest earned on cash and investments; ABNB, CART and DASH tag no such line
+  kind: flow
+  concepts: [InvestmentIncomeInterest, InvestmentIncomeInterestAndDividend]

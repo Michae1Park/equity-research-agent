@@ -33,7 +33,7 @@ import yaml
 from era_agent.asof import AsOf
 from era_agent.research import outside
 from era_agent.research.model import checks as layer2
-from era_agent.research.model.graph import Model, build, evaluate_cells, load_template
+from era_agent.research.model.graph import TEMPLATES, Model, build, evaluate_cells, load_template
 from era_agent.research.model.history import history, write
 from era_agent.store import Store
 
@@ -68,6 +68,15 @@ def knobs(path: Path = KNOBS) -> dict:
     return yaml.safe_load(path.read_text())
 
 
+def overlays_for(ticker: str, settings: dict) -> tuple[str, ...]:
+    covered = settings["forecast"].get("nongaap") and ticker in overlay_companies("nongaap")
+    return ("nongaap",) if covered else ()
+
+
+def overlay_companies(name: str) -> list[str]:
+    return yaml.safe_load((TEMPLATES / f"{name}.yaml").read_text())["companies"]
+
+
 def quarters_through(first: str, last: str) -> list[str]:
     year, q = int(first[:4]), int(first[5])
     out = []
@@ -95,7 +104,7 @@ def next_quarter(quarter: str) -> str:
 def forecast(store: Store, ticker: str, settings: dict | None = None,
              overrides: dict[str, float] | None = None) -> Forecast:
     settings = settings or knobs()
-    base, pack, _, _ = history(store, ticker)
+    base, pack, _, _ = history(store, ticker, overlays=overlays_for(ticker, settings))
     horizon = horizon_quarter(settings["forecast"]["horizon"], base.as_of)
     future = quarters_through(next_quarter(base.quarters[-1]), horizon)
     model = build(ticker, base.template, base.as_of, base.quarters, pack, future, {})
@@ -197,6 +206,23 @@ def default_assumptions(model: Model, settings: dict) -> dict[str, float]:
 
 
 SEASONAL_SHARE_YEARS = 3
+NONGAAP_FIT_QUARTERS = 4
+
+
+def nongaap_tax_rate(model: Model, f: dict) -> float:
+    lo, hi = f["nongaap_tax_rate_bounds"]
+    points = [(e - d, n) for e, d, n in zip(
+        *(_recent(model, x, 8) for x in ("adj_ebitda", "d_and_a", "adj_net_income")), strict=True)
+        if None not in (e, d, n)]
+    if len(points) < NONGAAP_FIT_QUARTERS:
+        return f["nongaap_tax_rate_fallback"]
+    x_mean = statistics.fmean(x for x, _ in points)
+    y_mean = statistics.fmean(y for _, y in points)
+    spread = sum((x - x_mean) ** 2 for x, _ in points)
+    slope = sum((x - x_mean) * (y - y_mean) for x, y in points) / spread if spread else 1 - lo
+    return min(max(1 - slope, lo), hi)
+
+
 
 
 def seasonal_shares(model: Model, line: str) -> tuple[list[float], list[str]]:
@@ -256,6 +282,12 @@ def _default(model: Model, name: str, f: dict, bands: dict) -> float | None:
             income) else f["tax_rate_bounds"][0]
         lo, hi = f["tax_rate_bounds"]
         return min(max(rate, lo), hi)
+    if name == "other_income":
+        return 0.0
+    if name == "ng_tax_rate":
+        return nongaap_tax_rate(model, f)
+    if name == "ng_other_adj":
+        return 0.0
     if name == "shares_last":
         return _last(model, "shares_diluted", default=0.0)
     if name == "share_change":

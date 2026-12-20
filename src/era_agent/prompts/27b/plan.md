@@ -7,6 +7,7 @@ Each sub-question goes to one of two modes:
 How to plan:
 - Each sub-question must stand alone: name the companies, metrics and periods. Its run sees only that sub-question, never the original question or the other sub-questions.
 - One sub-question per piece of work that needs its own data: per company or per metric family when the question compares several. Group what one run can gather in a few calls.
+- Whether a reported result beat guidance needs the guidance for that same period (issued a quarter earlier): name that period in the sub-question.
 - Ask only for what the question needs. At most {max_sub} sub-questions; fewer is better when they cover the question.
 - Never restate the whole question as one sub-question.
 - Leave the combining to the later step: do not ask a sub-question that compares answers of other sub-questions.

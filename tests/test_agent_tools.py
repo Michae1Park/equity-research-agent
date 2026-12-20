@@ -98,12 +98,13 @@ def test_calculator_tool_returns_formula_and_errors_as_results(tools):
     }
     assert (
         "division by zero"
-        in tools.call("calculator", {"expression": "a / 0", "inputs": {"a": 1}})["error"]
+        in tools.call("calculator", {"expression": "a / 0", "inputs": {"a": 1}})["error"]["message"]
     )
-    assert "bad arguments" in tools.call("calculator", {"expression": "1 + 1"})["error"]
+    assert tools.call("calculator", {"expression": "1 + 1"})["error"]["code"] == "bad_arguments"
     as_string = tools.call("calculator", {"op": "sum", "inputs": '{"a": 1, "b": 2}'})
     assert as_string["result"] == 3
-    assert "bad arguments" in tools.call("calculator", {"op": "sum", "inputs": "a=1"})["error"]
+    bad = tools.call("calculator", {"op": "sum", "inputs": "a=1"})
+    assert bad["error"]["code"] == "bad_arguments"
 
 
 def test_xbrl_facts_returns_the_filings_values_newest_first_with_citable_ids(tools):
@@ -128,7 +129,7 @@ def test_xbrl_facts_suggests_concepts_and_rejects_missing_years(tools):
         "no AAPL 10-K"
         in tools.call(
             "xbrl_facts", {"company": "AAPL", "fiscal_year": 2019, "concept": "NetIncomeLoss"}
-        )["error"]
+        )["error"]["message"]
     )
 
 
@@ -141,13 +142,13 @@ def test_edgar_filings_lists_original_10ks_and_other_forms(tools):
 
 
 def test_offline_sec_data_never_fetches(tools):
-    assert "offline" in tools.call("edgar_filings", {"company": "Oracle"})["error"]
+    assert "offline" in tools.call("edgar_filings", {"company": "Oracle"})["error"]["message"]
 
 
 def test_text_tool_set_hides_sec_tools(tools):
     tools.tool_set = "text"
     assert [s.name for s in tools.specs] == ["search_filings", "calculator"]
-    assert "unknown tool" in tools.call("xbrl_facts", {})["error"]
+    assert tools.call("xbrl_facts", {})["error"]["code"] == "unknown_tool"
 
 
 FACT = f"xbrl:AAPL:us-gaap:ResearchAndDevelopmentExpense:{ACCESSION}:2025-09-27"
@@ -322,7 +323,7 @@ def test_search_filings_runs_v1_retrieval_and_asks_for_companies(tmp_path):
     assert [s["company"] for s in result["searches"]] == ["AAPL", "NVDA"]
     assert sorted(c["company"] for c in result["chunks"]) == ["AAPL", "NVDA"]
     result = tools.call("search_filings", {"query": "revenue", "fiscal_years": [2025]})
-    assert result["error"].startswith("name the companies")
+    assert result["error"]["message"].startswith("name the companies")
     named = tools.call("search_filings", {"query": "Apple revenue in fiscal 2025"})
     assert [c["chunk_id"] for c in named["chunks"]] == ["AAPL-FY2025-7-000"]
 

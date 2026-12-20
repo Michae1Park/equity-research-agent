@@ -9,7 +9,7 @@ build:                                                  # era build
 db: data/v4/build/parent_child.db                       # what search, ask and chat read
 
 llm:                                                    # V0 structure agent and agentic chunker
-  model: Qwen/Qwen3.6-27B-FP8                           # scripts/serve_vllm.sh qwen3.6-27b-fp8
+  model: cyankiwi/Qwen3.6-27B-AWQ-INT4                  # scripts/serve_vllm.sh qwen3.6-27b-int4
   base_url: http://localhost:8001/v1
 
 labeling:                                               # V0 structure agent
@@ -42,7 +42,7 @@ retrieval:                                              # V1
   gpu_free_mb: 6144                                     # null: free GPU memory (MiB) the embedder and reranker need
 
 generation:                                             # V2
-  model: openai:Qwen/Qwen3.6-27B-FP8                    # scripts/serve_vllm.sh qwen3.6-27b-fp8 · or anthropic:<id>
+  model: openai:cyankiwi/Qwen3.6-27B-AWQ-INT4           # scripts/serve_vllm.sh qwen3.6-27b-int4 · or anthropic:<id>
   base_url: http://localhost:8001/v1                    # vLLM, for openai:* models
   thinking: false                                       # Qwen's reasoning mode; null = model default
   max_tokens: 4000

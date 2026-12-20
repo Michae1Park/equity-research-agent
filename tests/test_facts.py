@@ -1,7 +1,7 @@
 import pytest
 
 from era_agent.asof import AsOf
-from era_agent.facts.quarters import checks, derive
+from era_agent.facts.quarters import checks, derive, reclassified_since
 from era_agent.facts.xbrl import company_facts, inline_facts
 from era_agent.store import Store
 
@@ -112,3 +112,39 @@ def test_a_recast_year_reads_restated_not_fail(tmp_path):
     assert {c["status"] for c in checks(s, "TEST", "ocf", FLOW, qs)} == {"restated"}
     assert next(q for q in qs if q.period == "Q3").restated
     assert not next(q for q in qs if q.period == "Q1").restated
+
+
+REVENUE = {"kind": "flow", "concepts": ["Revenues"]}
+BEFORE_RECLASS = [
+    row("2025-01-01", "2025-03-31", 400, "q1", "2025-05-01"),
+    row("2025-04-01", "2025-06-30", 500, "q2", "2025-08-01"),
+    row("2025-01-01", "2025-06-30", 900, "q2", "2025-08-01"),
+    row("2025-07-01", "2025-09-30", 550, "q3", "2025-11-01"),
+    row("2025-01-01", "2025-09-30", 1450, "q3", "2025-11-01"),
+    row("2025-01-01", "2025-12-31", 1850, "k", "2026-02-10", "10-K"),
+    row("2026-01-01", "2026-03-31", 420, "q1-26", "2026-05-01"),
+]
+RECLASS_FILING = [
+    row("2025-04-01", "2025-06-30", 450, "q2-26", "2026-08-01"),
+    row("2025-01-01", "2025-06-30", 810, "q2-26", "2026-08-01"),
+    row("2026-04-01", "2026-06-30", 470, "q2-26", "2026-08-01"),
+    row("2026-01-01", "2026-06-30", 850, "q2-26", "2026-08-01"),
+]
+
+
+def test_reclass_puts_history_on_the_continuing_basis(tmp_path):
+    s = store_with(tmp_path, cf("Revenues", *BEFORE_RECLASS, *RECLASS_FILING), asof="2026-08-02")
+    since = reclassified_since(s, "TEST")
+    assert since == "2026-08-01"
+    assert values(derive(s, "TEST", "revenue", REVENUE)) == values(derive(s, "TEST", "revenue", REVENUE, None))
+    qs = {(q.fiscal_year, q.period): q for q in derive(s, "TEST", "revenue", REVENUE, since)}
+    assert qs[(2025, "Q2")].value / 1e6 == 450 and qs[(2025, "Q2")].derivation == "direct"
+    assert qs[(2025, "Q1")].value / 1e6 == 360 and qs[(2025, "Q1")].derivation == "h1_minus_q2"
+    assert qs[(2026, "Q1")].value / 1e6 == 380 and qs[(2026, "Q1")].derivation == "h1_minus_q2"
+    assert qs[(2025, "Q3")].value / 1e6 == pytest.approx(495)
+    assert qs[(2025, "Q3")].derivation == "direct, basis_estimated x0.900"
+
+
+def test_no_reclass_before_the_restating_filing(tmp_path):
+    s = store_with(tmp_path, cf("Revenues", *BEFORE_RECLASS, *RECLASS_FILING), asof="2026-08-01")
+    assert reclassified_since(s, "TEST") is None
