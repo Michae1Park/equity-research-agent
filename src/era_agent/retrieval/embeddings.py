@@ -132,18 +132,33 @@ def pick_device(device: str | None, gpu_free_mb: int = GPU_FREE_MB) -> str | Non
         return device
     try:
         out = subprocess.run(
-            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            ["nvidia-smi", "--query-gpu=index,memory.free", "--format=csv,noheader,nounits"],
             capture_output=True,
             text=True,
             timeout=10,
             check=True,
         ).stdout
-        free = max(int(line) for line in out.split())
+        rows = (line.split(",") for line in out.strip().splitlines())
+        free_by_gpu = {int(gpu): int(free) for gpu, free in rows}
     except (OSError, subprocess.SubprocessError, ValueError):
         return "cpu"
-    chosen = "cuda" if free >= gpu_free_mb else "cpu"
-    log.info("retrieval device: %s (%d MiB free on the GPU)", chosen, free)
+    visible = _visible_gpus(list(free_by_gpu))
+    if not visible:
+        return "cpu"
+    gpu = max(visible, key=free_by_gpu.get)
+    free = free_by_gpu[gpu]
+    chosen = f"cuda:{visible.index(gpu)}" if free >= gpu_free_mb else "cpu"
+    log.info("retrieval device: %s (%d MiB free on GPU %d)", chosen, free, gpu)
     return chosen
+
+
+def _visible_gpus(gpus: list[int]) -> list[int]:
+    listed = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if listed is None:
+        return gpus
+    if not all(v.strip().isdigit() for v in listed.split(",") if v.strip()):
+        return gpus[:1]
+    return [int(v) for v in listed.split(",") if v.strip() and int(v) in gpus]
 
 
 @cache
