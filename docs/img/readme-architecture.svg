@@ -33,10 +33,11 @@
   <text class="t" x="110.0" y="206.0" text-anchor="middle">Market and macro</text>
   <text class="s" x="110.0" y="234.0" text-anchor="middle">Tiingo prices,</text>
   <text class="s" x="110.0" y="256.0" text-anchor="middle">FRED / ALFRED, ERP</text>
-  <rect class="src" x="14.0" y="284.0" width="192.0" height="91.0" rx="12"/>
-  <text class="t" x="110.0" y="311.0" text-anchor="middle">Cross-checks</text>
+  <rect class="src" x="14.0" y="284.0" width="192.0" height="113.0" rx="12"/>
+  <text class="t" x="110.0" y="311.0" text-anchor="middle">Industry data</text>
   <text class="s" x="110.0" y="339.0" text-anchor="middle">BTS air passengers,</text>
-  <text class="s" x="110.0" y="361.0" text-anchor="middle">NYC TLC trips</text>
+  <text class="s" x="110.0" y="361.0" text-anchor="middle">NYC TLC trips,</text>
+  <text class="s" x="110.0" y="383.0" text-anchor="middle">cross-check, nowcast</text>
   <rect class="bld" x="250.8" y="52.0" width="196.0" height="91.0" rx="12"/>
   <text class="t" x="348.8" y="79.0" text-anchor="middle">Text → chunks</text>
   <text class="s" x="348.8" y="107.0" text-anchor="middle">parent-child chunks,</text>
@@ -61,14 +62,15 @@
   <text class="s" x="850.0" y="319.0" text-anchor="middle">its sub-run answers</text>
   <rect class="rt" x="725.0" y="355.0" width="250.0" height="135.0" rx="12"/>
   <text class="t" x="850.0" y="382.0" text-anchor="middle">Toolbox</text>
-  <text class="s" x="850.0" y="410.0" text-anchor="middle">search · financials · KPIs</text>
-  <text class="s" x="850.0" y="432.0" text-anchor="middle">guidance · facts · market data</text>
-  <text class="s" x="850.0" y="454.0" text-anchor="middle">calculator · saved reports</text>
-  <text class="s" x="850.0" y="476.0" text-anchor="middle">model view · scenarios · peers</text>
+  <text class="s" x="850.0" y="404.0" text-anchor="middle">search · filings · financials</text>
+  <text class="s" x="850.0" y="423.0" text-anchor="middle">KPIs · guidance · market data</text>
+  <text class="s" x="850.0" y="442.0" text-anchor="middle">cross-checks · calculator</text>
+  <text class="s" x="850.0" y="461.0" text-anchor="middle">model view · scenarios · peers</text>
+  <text class="s" x="850.0" y="480.0" text-anchor="middle">saved reports · variance review</text>
   <rect class="bld" x="725.0" y="512.0" width="250.0" height="113.0" rx="12"/>
   <text class="t" x="850.0" y="539.0" text-anchor="middle">Model engine</text>
-  <text class="s" x="850.0" y="567.0" text-anchor="middle">code, no LLM:</text>
-  <text class="s" x="850.0" y="589.0" text-anchor="middle">history + checks, forecast,</text>
+  <text class="s" x="850.0" y="567.0" text-anchor="middle">code, no LLM: history + checks,</text>
+  <text class="s" x="850.0" y="589.0" text-anchor="middle">forecast anchored to guidance,</text>
   <text class="s" x="850.0" y="611.0" text-anchor="middle">DCF + peer multiples</text>
   <rect class="bld" x="725.0" y="651.0" width="250.0" height="113.0" rx="12"/>
   <text class="t" x="850.0" y="678.0" text-anchor="middle">Claim check</text>

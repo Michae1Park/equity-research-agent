@@ -262,139 +262,90 @@ Alpha Vantage does not say whether a consensus estimate is GAAP or non-GAAP, and
 ## Architecture
 
 <p align="center">
-  <img src="docs/img/readme-architecture.svg" alt="Architecture. Sources (SEC EDGAR, market and macro, cross-checks) are built offline into text chunks, facts, extracted KPIs and guidance, and market series in one SQLite store read only through an AsOf filter. The web app and CLI enter four modes: Ask, Research, Investigate (which plans Ask and Research sub-runs) and Report. Ask and Research run the agent loop over a toolbox that reaches the store and the code-only model engine; answers pass a claim check that sends failed claims back for one revision. The Report pipeline runs steps S1 to S11 and writes a draft note, workbook and log, saving a model version back to the store." width="100%">
+  <img src="docs/img/readme-architecture.svg" alt="Architecture. Sources (SEC EDGAR, market and macro, industry data) are built offline into text chunks, facts, extracted KPIs and guidance, and market series in one SQLite store read only through an AsOf filter. The web app and CLI enter four modes: Ask, Research, Investigate (which plans Ask and Research sub-runs) and Report. Ask and Research run the agent loop over a toolbox that reaches the store and the code-only model engine; answers pass a claim check that sends failed claims back for one revision. The Report pipeline runs steps S1 to S11 and writes a draft note, workbook and log, saving a model version back to the store." width="100%">
 </p>
-
-<details>
-<summary><b>Architectural invariants: point-in-time data, code-only math, claim checks</b></summary>
-
-1. **Point-in-time isolation**<br>Every read of the SQLite store goes through the AsOf filter, so nothing filed on or after the as-of date is visible to text search, XBRL facts or market series.
-2. **Deterministic computation**<br>The model never computes ratios, growth rates or valuation multiples itself. All financial math runs in Python, with integrity checks on the history (balance, quarters sum, Q4 ties, segments).
-3. **Claim auditing**<br>Every number must cite a chunk, KPI, guidance record or model id, and Research's proposed changes must cite the evidence behind them. A claim that fails the check gets one revision. If it still fails, it is shown as unverified, never silently dropped.
-
-**Review status:** a report, with its rating and price target, stays a draft until a human approves it. Research proposes model changes and tests them in scratch scenarios, but never writes them to the saved model.
-
-</details>
-
-<details>
-<summary><b>Worked example: one Ask query, end to end</b></summary>
-
-**Query:** `"What was Uber's gross bookings growth in Q2 2026 and what drove it?"` (`as_of = 2026-11-12`)
-
-1. **KPI lookup (rule 1)**<br>Retrieves Q2 2026 and Q2 2025 gross bookings from structured KPI tables tied to Uber's earnings release, ignoring anything filed on or after `2026-11-12`.
-2. **Deterministic math (rule 2)**<br>Computes year-over-year growth with the calculator tool instead of letting the model do the arithmetic.
-3. **Qualitative retrieval**<br>Runs hybrid search (keyword + dense, fused with RRF, then reranked) over the Q2 2026 release for the drivers (trips, monthly active consumers, segments).
-4. **Structured synthesis**<br>Submits the answer through a typed answer tool, in which every numeric claim cites a `kpi_id` or `chunk_id`.
-5. **Claim verification and review (rule 3)**<br>Checks each claimed figure against its cited source and tags it `verified`, `calculated`, `cited` or `unverified`. Unverified claims and uncited numbers go back to the model for one revision. Whatever is still unverified is shown in the UI, not hidden.
-
-</details>
 
 <details>
 <summary><b>System layers: what each part does</b></summary>
 
 | Subsystem | Layer | What it does |
 |---|---|---|
-| **Data plane** (offline build) | **Acquisition** | Fetches 10-Ks, 10-Qs, earnings releases (8-K Ex. 99.1), proxies, Form 4s, XBRL company facts, prices, FRED/ALFRED macro, the equity risk premium, BTS airline passengers and NYC TLC trips into a local cache |
+| **Data plane** (offline build) | **Acquisition** | Fetches 10-Ks, 10-Qs, earnings releases (8-K Ex. 99.1), proxies, Form 4s, XBRL company facts, prices, FRED/ALFRED macro, the equity risk premium, and industry data (BTS airline passengers, NYC TLC trips) into a local cache |
 | | **Store** | One SQLite file holding chunks, keyword index, vectors, XBRL facts, extracted KPIs and guidance, market series and saved model versions, read only through the **AsOf** filter |
-| **Reasoning and compute** (runtime) | **Retrieval** | Keyword + dense search, fused with RRF, then reranked, over parent-child chunks of every filing |
+| **Reasoning and compute** (runtime) | **Retrieval** | Splits the question into sub-questions, runs keyword (BM25) and dense (Qwen3-Embedding-0.6B) search with company and period filters, fuses them with RRF, reranks with bge-reranker-v2-m3 and returns 8 parent chunks |
 | | **Model engine** | A history model restated for stock splits and continuing operations, a driver-based forecast anchored to guidance, scratch scenarios, a DCF plus peer-multiple valuation, and an optional non-GAAP EPS bridge |
-| | **Agent and planner** | • Tool-calling loop over strict-schema tools (search, financials, KPIs, guidance, calculator, saved reports, model view, scenarios, peers)<br>• Submits a typed answer with cited claims, and failed claims get one review turn<br>• Research compacts older turns to fit long runs, and each model size has its own prompt set<br>• Investigate splits a multi-part question into Ask and Research sub-runs and claim-checks the combined answer |
-| **Delivery** | **Report pipeline** | Eleven fixed steps (S1–S11), with the LLM only for events, forecast proposals (optionally voted across runs), debates and the write-up. Exports a note, a workbook whose formulas recalculate to Python's values, and a saved model version |
+| | **Agent and planner** | • Tool-calling loop over strict-schema tools (search, filings, financials, KPIs, guidance, market data, cross-checks, calculator, saved reports, model view, scenarios, peers, variance review)<br>• Submits a typed answer with cited claims, and failed claims get one review turn<br>• Research compacts older turns to fit long runs, and each model size has its own prompt set<br>• Research proposes model changes and tests them in scratch scenarios, but never writes them to the saved model<br>• Investigate splits a multi-part question into Ask and Research sub-runs and claim-checks the combined answer |
+| **Delivery** | **Report pipeline** | Eleven fixed steps (S1–S11), with the LLM only for events, forecast proposals (optionally voted across runs), debates and the write-up. Exports a note, a workbook whose formulas recalculate to Python's values, and a saved model version. A report, with its rating and price target, stays a draft until a human approves it |
 | | **Web app** | FastAPI with server-sent events and a React UI: chat with a live trace, source drawer and Research's view and proposed changes, plus report generation and review |
 
 </details>
 
 <details>
-<summary><b>Retrieval pipeline: from question to 8 passages</b></summary>
+<summary><b>Design rules in action: one Ask query, end to end</b></summary>
 
-1. Splits the question into sub-questions.
-2. Runs keyword (BM25) and dense (Qwen3-Embedding-0.6B) search.
-3. Fuses them with RRF.
-4. Reranks with bge-reranker-v2-m3.
-5. Merges into 8 parent chunks.
+**Query:** `"What was Uber's gross bookings growth in Q2 2026 and what drove it?"` (`as_of = 2026-11-12`)
 
-The agent passes company and period filters.
-
-</details>
-
-<details>
-<summary><b>Iterative build progression: V0 to V4</b></summary>
-
-| Version | Core addition | Result |
-|---|---|---|
-| V0 · Parsing and chunking | 10-K HTML → structured document → parent-child chunks | [**~93%** exact heading paths](experiments/V0_PARSING_CHUNKING.md) |
-| V1 · Retrieval | Hybrid search → RRF → rerank | [Recall@5 **87.3%**](experiments/V1_RETRIEVAL.md) |
-| V2 · Generation | JSON claims citing chunk IDs, each claim checked | [**21 / 30** numeric questions right, **8 / 8** declines](experiments/V2_GENERATION.md) |
-| V3 · Agent | Tool use (search, calculator, XBRL, EDGAR) | [**87–89%**, up from V2's 66.7%](experiments/V3_AGENT.md) |
-| **V4 · Research agent** | As-of store, KPI extraction, forecast and valuation model, Research / Investigate / Report modes, web app | [V4 results](docs/V4_RESULTS.md) |
+1. **Look up the KPI (point-in-time data)**<br>Reads Q2 2026 and Q2 2025 gross bookings from the KPIs extracted from Uber's earnings releases. The AsOf filter hides anything filed on or after 2026-11-12.
+2. **Compute growth (code-only math)**<br>Calls the calculator for year-over-year growth. The LLM does no arithmetic itself.
+3. **Search for drivers**<br>Searches the Q2 2026 release for what drove growth: trips, monthly active consumers and segments.
+4. **Answer with citations**<br>Submits a typed answer in which every number cites a `kpi_id` or `chunk_id`.
+5. **Check claims (claim-checked numbers)**<br>Checks each number against its source and tags it `verified`, `calculated`, `cited` or `unverified`. Failed claims get one revision, and any still failing are shown as unverified.
 
 </details>
-
-**Docs:** start with the [architecture and doc map](docs/ARCHITECTURE.md) for how the parts fit together, or [results and limits](docs/V4_RESULTS.md) for the numbers. Deeper: [spec](docs/V4_SPEC.md), [technical design](docs/V4_TECHNICAL_DESIGN_DOC.md).
 
 ---
 
 ## Quickstart
 
-**Requirements:** Linux or macOS · Python 3.12 + [uv](https://docs.astral.sh/uv/) · ~40 GB GPU for the default 27B model · LibreOffice and Chrome or Chromium (note PDF and workbook check)<br>
-**Keys:** your own free SEC User-Agent, Tiingo and FRED keys ([all requirements](docs/GETTING_STARTED.md#requirements))
+| Requirement | Details |
+|---|---|
+| **System** | Linux or macOS, Python 3.12 with [uv](https://docs.astral.sh/uv/) |
+| **GPU** | About 32 GB for the default 27B model in INT4 |
+| **Model server** | [vLLM](https://docs.vllm.ai/) on `PATH` |
+| **Web UI** | Node.js and npm |
+| **Keys** | Free Tiingo and FRED keys, and an SEC User-Agent (your name and email) |
+| **Disk** | About 10 GB, plus the downloaded data |
+| **Report export** | LibreOffice and Chrome or Chromium, for the note PDF and workbook check |
 
-<details>
-<summary><b>Steps: install, build the corpus, start the model, run it</b></summary>
-
-**1. Install and configure**
+**1. Install**
 
 ```bash
 git clone https://github.com/Michae1Park/equity-research-agent.git && cd equity-research-agent
 uv sync --extra local --extra chunking
 source .venv/bin/activate
-era setup                                   # your SEC, Tiingo and FRED credentials (gitignored)
-export ERA_COMPANIES=companies.yaml         # the eight-company corpus
+era setup                              # SEC, Tiingo and FRED keys (gitignored)
+export ERA_COMPANIES=companies.yaml    # the eight companies
 ```
 
-**2. Build the corpus**
+**2. Build the data** (keep the GPU free for the embed stage)
 
 ```bash
-era fetch && era fetch --market             # filings, XBRL facts, market and macro series
-era build --stage chunk --stage load --stage facts --stage market --stage embed   # embed needs the GPU free
+era fetch && era fetch --market
+era build --stage chunk --stage load --stage facts --stage market --stage embed
 ```
 
-**3. Start the model server (terminal 1)**
+**3. Start the model and extract KPIs**
+
+In terminal 1, start the model server and wait for `Application startup complete`. It splits the model across two GPUs by default. On one GPU, prefix the command with `TP_27B=1`.
 
 ```bash
-scripts/serve_vllm.sh qwen3.6-27b-fp8       # other GPU sizes: docs/SERVING.md
+scripts/serve_vllm.sh qwen3.6-27b-int4
 ```
 
-**4. Extract KPIs and guidance (terminal 2)**
+In terminal 2, from the repository folder:
 
 ```bash
-python experiments/v4/extract_pilot.py --releases all   # needs the model server from step 3
+source .venv/bin/activate && export ERA_COMPANIES=companies.yaml
+python experiments/v4/extract_pilot.py --releases all
 era build --stage kpis
 ```
 
-**5. Run it**
-
-**CLI** (needs the model server from step 3):
+**4. Run**
 
 ```bash
-era research report UBER --as-of 2026-08-06    # draft note, workbook and logs → output/reports/
-era investigate "Compare Uber and Lyft Q2 2026 gross bookings growth and Q3 forecasts" --as-of 2026-08-06
+scripts/launch.sh                              # web UI at http://localhost:5173
+era research report UBER --as-of 2026-08-06    # or a draft note from the CLI, in output/reports/
+docker compose up --build                      # or everything in containers, at http://localhost:8000
 ```
 
-Free-form Ask and Research questions run in the web UI. Their CLI scripts take gold question IDs ([Getting started §5](docs/GETTING_STARTED.md#5-ask-research-and-investigate)).
-
-**Web UI** (Ask, Research, Investigate, and Reports) requires the corpus from steps 2 and 4. `launch.sh` reuses a model server already on :8001, or starts one. `docker compose` starts its own, so stop yours first.
-
-```bash
-scripts/launch.sh            # local: vLLM, API and UI together, UI at http://localhost:5173
-docker compose up --build    # containers: vLLM, API and UI together, UI at http://localhost:8000
-```
-
-**Once open: what you can do**
-
-- **Chat:** Pick a mode, set the as-of date, and ask (e.g., Ask mode with as-of `2026-11-12`: *"What was Uber's gross bookings growth in Q2 2026 and what drove it?"*). Every answer renders a live execution trace and an interactive source drawer, and Research answers end with a view, confidence and proposed model changes. Follow-ups (*"And Lyft?"*, *"Now the bear case."*) carry the earlier turns' context.
-- **Reports:** Generate a draft earnings note for any covered ticker and review the output.
-
-</details>
-
-Full steps, evaluation suites, and troubleshooting: [Getting started](docs/GETTING_STARTED.md). Serving presets: [SERVING.md](docs/SERVING.md).
+`docker compose` starts its own model server, so stop the one from step 3 first.
